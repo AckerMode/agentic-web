@@ -216,6 +216,18 @@ class DeadlineTest {
   }
 
   /**
+   * How the trace ended each model call, in the order the calls started.
+   *
+   * :param engine: The engine the turn ran on.
+   * :return: Each model_call span's status and error.
+   */
+  static modelCalls(engine) {
+    return [...engine.trace.spans.values()]
+      .filter((span) => span.kind === "model_call")
+      .map(({status, error}) => ({status, error}));
+  }
+
+  /**
    * Check that the turn failed because its 90 seconds ran out.
    *
    * :param turn: The turn from start(), ended.
@@ -347,7 +359,8 @@ class DeadlineTest {
 
   /**
    * A client may fail an aborted request with its own words, such as a plain AbortError.
-   * The visitor still reads why the call was stopped.
+   * The visitor still reads why the call was stopped, and the trace shows the call failed
+   * for that reason, not that the visitor steered it.
    */
   static async testOtherAbortErrorsSayWhy(t) {
     t.mock.timers.enable({apis: DeadlineTest.MOCKED});
@@ -355,12 +368,14 @@ class DeadlineTest {
     const held = DeadlineTest.hold(sites, "caller_front", {wording: "The operation was aborted."});
     sites.install();
     try {
-      const turn = DeadlineTest.start();
+      const engine = DeadlineTest.engine();
+      const turn = DeadlineTest.start(engine);
       assert.ok(await DeadlineTest.until(() => held.length === 1), "The front agent did not call its model.");
       t.mock.timers.tick(90_000);
       assert.ok(await DeadlineTest.until(() => turn.ended), "The message was still running after its 90 seconds.");
       assert.equal(held[0].aborted, true, "The model request was not stopped.");
       DeadlineTest.assertOutOfTime(turn);
+      assert.deepEqual(DeadlineTest.modelCalls(engine), [{status: "error", error: OUT_OF_TIME}], "The trace does not say why the call stopped.");
       assert.deepEqual(sites.unexpected, []);
     } finally {
       sites.restore();
@@ -397,7 +412,7 @@ class DeadlineTest {
   /**
    * Steering still stops the front agent's model call, now that its signal comes with the
    * deadline's. A message the visitor adds while the call runs aborts it, and the agent
-   * calls its model again with the message.
+   * calls its model again with the message. The trace shows the stopped call as steered.
    */
   static async testSteeringStillStopsACall(t) {
     t.mock.timers.enable({apis: DeadlineTest.MOCKED});
@@ -405,7 +420,8 @@ class DeadlineTest {
     const held = DeadlineTest.hold(sites, "caller_front", {count: 1});
     sites.install();
     try {
-      const turn = DeadlineTest.start();
+      const engine = DeadlineTest.engine();
+      const turn = DeadlineTest.start(engine);
       assert.ok(await DeadlineTest.until(() => held.length === 1), "The front agent did not call its model.");
       assert.ok(turn.stream.steer("For three people, please."), "The turn did not take the visitor's message.");
       assert.ok(await DeadlineTest.until(() => turn.ended), "The message did not end after steering.");
@@ -415,6 +431,7 @@ class DeadlineTest {
       const last = turn.events[turn.events.length - 1];
       assert.equal(last.type, "turn.completed");
       assert.equal(last.result.text, "caller_front answer");
+      assert.deepEqual(DeadlineTest.modelCalls(engine).map((call) => call.status), ["steered", "ok"], "The trace does not show the steered call.");
       assert.deepEqual(sites.unexpected, []);
     } finally {
       sites.restore();
@@ -470,7 +487,7 @@ test("a model call still running at the deadline stops, and the message fails", 
 test("a partner's model call still running at the deadline stops too", DeadlineTest.testHeldPartnerCallStopsAtTheDeadline);
 test("time on a dialog does not stop a model call running meanwhile", DeadlineTest.testDialogTimeDoesNotStopACall);
 test("the LangChain runner's model call stops at the deadline too", DeadlineTest.testLangChainCallStopsAtTheDeadline);
-test("a client's own words for an aborted call still tell the visitor why", DeadlineTest.testOtherAbortErrorsSayWhy);
+test("a client's own words for an aborted call still tell the visitor and the trace why", DeadlineTest.testOtherAbortErrorsSayWhy);
 test("no timer outlives a message", DeadlineTest.testNoTimerOutlivesAMessage);
 test("steering still stops the front agent's model call", DeadlineTest.testSteeringStillStopsACall);
 test("an agent that uses all its steps on tool calls fails instead of answering with nothing", DeadlineTest.testStepsRunOut);

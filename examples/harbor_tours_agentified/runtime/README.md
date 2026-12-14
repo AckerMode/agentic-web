@@ -124,7 +124,10 @@ Edited files. Each one has a line near its top saying that it was changed:
   provider's raw reply. The trace keeps that reply, and `ui.js` shows it in the
   ⚙ Developer log (`provider-http-error.js`).
   A tool call streamed with no arguments goes back to the model with `"{}"`, not an
-  empty string, which a provider can reject as malformed JSON.
+  empty string, which a provider can reject as malformed JSON. The trace shows a stopped
+  model call by why it stopped, whatever error the client gave: as steered when the
+  visitor's new message stopped it, otherwise as failed with the reason, such as the
+  message's 90 seconds running out.
 - `model.js` adds `isPublishedModel`, the panel's model check. It ignores a `models/`
   prefix on the provider's list entries, as Google's list has.
 - `remote.js` adds `RemoteRegistry.peerOf`, which finds the network a partner address
