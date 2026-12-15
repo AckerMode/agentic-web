@@ -7,7 +7,7 @@ import { SecretScan } from "./secret_scan.mjs";
 
 /**
  * Decides what happens to every request Chrome pauses at the Fetch request stage, from
- * every target of a visit, by the page check's 11 rules in order (see decide()).
+ * every target of a visit, by the page check's 12 rules (see decide()).
  *
  * It answers model requests from the visit's scripted model, hands the one real request
  * to the real exchange, gives the guard proxy a ticket for each host and port it lets
@@ -215,6 +215,8 @@ export class RequestGate {
     this.tickets = new Set();
     this.cutKeys = new Set();
     this.window = null;
+    // True once the visit's script called an action marked irreversible (see rule 12).
+    this.irreversibleCalled = false;
     this.seq = 0;
     this.turnKind = null;
     this.lastActivity = 0;
@@ -710,7 +712,8 @@ export class RequestGate {
   }
 
   /**
-   * Decide what happens to a request: the first of the 11 rules that applies.
+   * Decide what happens to a request: the first of the 12 rules that applies. Rule 12, a
+   * write after a call to an irreversible action, is tested just after rule 9.
    * A rule 3 answer is filled in when it is carried out, since the script's answer
    * changes the script's state.
    *
@@ -753,7 +756,7 @@ export class RequestGate {
   }
 
   /**
-   * Decide a request by the rules after the fake key's, 5 to 11. It changes nothing, so
+   * Decide a request by the rules after the fake key's, 5 to 12. It changes nothing, so
    * carryOut() can also ask what a rule 4 request would have met.
    *
    * :param record: The RequestRecord.
@@ -780,6 +783,12 @@ export class RequestGate {
         const own = write && !RequestGate.SELF_SENT_TYPES.includes(record.resourceType);
         return this.decision(record, 9, "fail", null, own ? "write-blocked" : "blocked-in-call", own ? "a write during a call" : "blocked during a call");
       }
+    }
+    // After a call to an action marked irreversible, the page may still send its write
+    // later, as a retry or from a queue, so the page's writes stay blocked for the rest of
+    // the visit. A model request it can't read still goes out, as rule 11 lets it.
+    if (this.window === null && this.irreversibleCalled && RequestGate.WRITE_METHODS.includes(record.method) && !RequestGate.SELF_SENT_TYPES.includes(record.resourceType) && !cls.unreadableModel) {
+      return this.decision(record, 12, "fail", null, "write-held", "a write after a call to an irreversible action");
     }
     if (this.pageSet && record.isTopNavigation && record.origin !== this.pageOrigin) {
       return this.decision(record, 10, "fail", null, "navigation", "a navigation to another origin");
@@ -1328,6 +1337,9 @@ export class RequestGate {
       irreversible: step.effect === "irreversible",
       openedAt: this.clock(),
     };
+    if (this.window.irreversible) {
+      this.irreversibleCalled = true;
+    }
     const cut = [];
     for (const socket of this.openSockets.values()) {
       const key = RequestGate.ticketKey(socket.host, socket.port);

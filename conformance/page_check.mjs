@@ -42,6 +42,13 @@ export class PageCheck {
   static TRY_LIMIT_MS = 720000;
 
   /**
+   * How long one site's tries may take in all before no new try or second run of a try
+   * starts, in milliseconds (40 minutes). Three whole tries fit, so only a site whose tries
+   * crash or stall and run again meets it.
+   */
+  static SCRIPTED_LIMIT_MS = 2400000;
+
+  /**
    * How long one real visit may take, in milliseconds (5 minutes).
    */
   static REAL_VISIT_LIMIT_MS = 300000;
@@ -236,6 +243,8 @@ export class PageCheck {
     this.exchange = null;
     this.working = null;
     this.scores = [];
+    // When no new try may start (see SCRIPTED_LIMIT_MS), set as the tries begin.
+    this.scriptedDeadline = null;
     this.realResult = null;
     this.autoStart = false;
     this.isLastTry = false;
@@ -652,7 +661,13 @@ export class PageCheck {
    * Run up to three tries, scoring each to decide whether another is needed.
    */
   async scriptedTries() {
+    this.scriptedDeadline = performance.now() + this.timings.scriptedLimitMs;
     for (let n = 1; n <= PageCheck.MAX_TRIES; n += 1) {
+      if (n > 1 && !this.scriptedTimeLeft()) {
+        // One slow site must not hold up a batch's page pass, so the tries so far decide.
+        this.say(`Page check: the site's tries took ${PageCheck.minutesOf(this.timings.scriptedLimitMs)} minutes in all, so no more tries start; the tries so far decide.`);
+        break;
+      }
       this.say(`Page check: try ${n} of up to ${PageCheck.MAX_TRIES}.`);
       await this.runTry(n);
       this.scores.push(this.scoreOf(n));
@@ -671,9 +686,33 @@ export class PageCheck {
    */
   async runTry(n) {
     const outcome = await this.tryOnce(n);
-    if (PageCheck.BROKEN.includes(outcome)) {
-      await this.tryOnce(n);
+    if (!PageCheck.BROKEN.includes(outcome)) {
+      return;
     }
+    if (!this.scriptedTimeLeft()) {
+      this.say(`Page check: the site's tries took ${PageCheck.minutesOf(this.timings.scriptedLimitMs)} minutes in all, so try ${n} doesn't run again.`);
+      return;
+    }
+    await this.tryOnce(n);
+  }
+
+  /**
+   * Say whether a new try, or a second run of one, may still start within SCRIPTED_LIMIT_MS.
+   *
+   * :return: True while time is left, or when the tries have not started.
+   */
+  scriptedTimeLeft() {
+    return typeof this.scriptedDeadline !== "number" || performance.now() < this.scriptedDeadline;
+  }
+
+  /**
+   * Write a time in milliseconds as whole minutes, for a progress line.
+   *
+   * :param ms: The time.
+   * :return: The minutes, rounded, such as 40.
+   */
+  static minutesOf(ms) {
+    return Math.round(ms / 60000);
   }
 
   /**
@@ -2548,7 +2587,7 @@ export class PageCheck {
    * Read the timings: tests may shorten any limit, and unset keys keep the constants.
    *
    * :param given: The timings option.
-   * :return: { tryLimitMs, realVisitLimitMs, findLimitMs, pauseLimitMs, turnQuietMs,
+   * :return: { tryLimitMs, scriptedLimitMs, realVisitLimitMs, findLimitMs, pauseLimitMs, turnQuietMs,
    *   turnLimitMs, firstRequestMs, sendButtonExtraMs, realRetryDelaysMs, answerLimitMs,
    *   lockWaitMs, holdMs, pollMs }; answerLimitMs, lockWaitMs and holdMs are null when
    *   unset, so their owners keep their own constants.
@@ -2556,6 +2595,7 @@ export class PageCheck {
   static timingsOf(given) {
     return {
       tryLimitMs: PageCheck.limitOf(given.tryLimitMs, PageCheck.TRY_LIMIT_MS),
+      scriptedLimitMs: PageCheck.limitOf(given.scriptedLimitMs, PageCheck.SCRIPTED_LIMIT_MS),
       realVisitLimitMs: PageCheck.limitOf(given.realVisitLimitMs, PageCheck.REAL_VISIT_LIMIT_MS),
       findLimitMs: PageCheck.limitOf(given.findLimitMs, PageDriver.FIND_LIMIT_MS),
       pauseLimitMs: PageCheck.limitOf(given.pauseLimitMs, PageCheck.PAUSE_LIMIT_MS),

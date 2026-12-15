@@ -2,6 +2,7 @@
 // Run from the repository root: node --test "tests/conformance/*.test.mjs"
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { NetworkParser } from "../../conformance/network_parser.mjs";
 import { parseHocon } from "../../skills/agentify-website/runtime/hocon.js";
 
@@ -193,6 +194,23 @@ class TestNetworkParser {
       NetworkParser.MODULE_PATH = original;
     }
   }
+
+  /**
+   * A child that never says it is ready is an error, the check's own, and the parse's time
+   * limit never starts for it.
+   */
+  static async testChildThatNeverStarts() {
+    const original = NetworkParser.MODULE_PATH;
+    const limit = NetworkParser.START_LIMIT_MS;
+    NetworkParser.MODULE_PATH = fileURLToPath(new URL("./silent_child.mjs", import.meta.url));
+    NetworkParser.START_LIMIT_MS = 300;
+    try {
+      await assert.rejects(NetworkParser.parse("a = 1", 50), /^Error: The HOCON parser's process did not start within 0\.3 seconds$/);
+    } finally {
+      NetworkParser.MODULE_PATH = original;
+      NetworkParser.START_LIMIT_MS = limit;
+    }
+  }
 }
 
 test("a JSON object parses without the child process", TestNetworkParser.testJsonFirst);
@@ -202,3 +220,4 @@ test("a parse past its memory limit runs out of memory in the child", TestNetwor
 test("a parse past its time limit is stopped", TestNetworkParser.testTimeLimit);
 test("text that is not a JSON or HOCON object is invalid", TestNetworkParser.testInvalid);
 test("a child that ends without an answer is an error", TestNetworkParser.testChildThatEndsIsAnError);
+test("a child that never says it is ready is an error, not a site's time limit", TestNetworkParser.testChildThatNeverStarts);

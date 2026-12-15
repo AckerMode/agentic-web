@@ -59,6 +59,16 @@ export class SiteCheck {
   static MAX_PAGE_LINKS = 5;
 
   /**
+   * Endings of a URL's last segment that make it a file, so its folder is the site.
+   */
+  static FILE_ENDINGS = [".html", ".htm", ".json", ".hocon", ".conf", ".php", ".asp", ".aspx", ".jsp", ".js", ".mjs", ".txt", ".md", ".xml"];
+
+  /**
+   * The code of the error thrown when the check itself fails while checking a network.
+   */
+  static CHECK_ERROR = "check-error";
+
+  /**
    * The hosts of GitHub Codespaces' forwarded ports.
    */
   static CODESPACES_HOST = /\.app\.github\.dev$/i;
@@ -246,8 +256,9 @@ export class SiteCheck {
     }
     const segments = url.pathname.split("/");
     const last = segments[segments.length - 1];
-    // A file such as index.html or agent-manifest.json: its folder is the site.
-    if (last.includes(".")) {
+    // A file such as index.html or agent-manifest.json: its folder is the site. A folder
+    // with a dot in its name, such as "v1.2", is read like any other folder.
+    if (SiteCheck.isFileName(last)) {
       return [
         {
           base: folder,
@@ -266,6 +277,22 @@ export class SiteCheck {
         network: null,
       },
     ];
+  }
+
+  /**
+   * Say whether a URL's last segment names a file, by its ending.
+   *
+   * :param segment: The last segment, such as "index.html" or "v1.2".
+   * :return: True when it ends in one of FILE_ENDINGS, in any case.
+   */
+  static isFileName(segment) {
+    const lower = String(segment).toLowerCase();
+    for (const ending of SiteCheck.FILE_ENDINGS) {
+      if (lower.endsWith(ending)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -894,6 +921,12 @@ export class SiteCheck {
     if (refused !== null) {
       return `${SiteCheck.notHttpsWords(refused)}. A published site must use https, so the check does not read it (§3.2, §3.3). ${list}`;
     }
+    for (const file of tried) {
+      if (file.error === PublicFetch.REFUSED) {
+        const where = file.redirects.length ? `${file.requested} redirects to ${PublicFetch.shortUrl(file.url)}, whose address` : `The address of ${file.requested}`;
+        return `${where} is on the runner's own computer or network, so the check did not request it. A published site must be at a public address that visitors' browsers can reach (§3.2, §3.3). ${list}`;
+      }
+    }
     if (SiteCheck.anyStatus(tried, 401)) {
       return `The host asks visitors to sign in. ${list} The agent files must be public (§3.3).`;
     }
@@ -1098,8 +1131,9 @@ export class SiteCheck {
   static isDown(file) {
     if (file.status === null) {
       // A redirect loop, a file over the size limit and an address the check does not
-      // request, since it is not https, are the site's own doing, not an outage.
-      return file.tooLarge !== true && file.redirects.length <= PublicFetch.MAX_REDIRECTS && file.error !== PublicFetch.NOT_HTTPS;
+      // request, since it is not https or is on the runner's network, are the site's own
+      // doing, not an outage.
+      return file.tooLarge !== true && file.redirects.length <= PublicFetch.MAX_REDIRECTS && file.error !== PublicFetch.NOT_HTTPS && file.error !== PublicFetch.REFUSED;
     }
     return SiteCheck.DOWN_STATUSES.includes(file.status) || file.status >= 500;
   }
@@ -1262,7 +1296,9 @@ export class SiteCheck {
       this.report.add(check, "pass", `${label}${what} sends Access-Control-Allow-Origin ${allowed === null ? "(same origin)" : `"${allowed}"`}.`);
       return;
     }
-    const fix = problem.hop === null ? "Send Access-Control-Allow-Origin: * with this file." : "Send Access-Control-Allow-Origin: * with the redirect as well.";
+    // Many hosts can't add headers to their redirects, so the redirect's fix also says how
+    // to avoid it: give the address the redirect leads to.
+    const fix = problem.hop === null ? "Send Access-Control-Allow-Origin: * with this file." : `Send Access-Control-Allow-Origin: * with the redirect as well, or, if your host can't, use the address it leads to, ${file.url}, in your submission and your manifest.`;
     this.report.add(check, "fail", `${label}${what} at ${file.url} ${problem.words}. ${fix} Every agent site needs it, even one that only calls others (§3.3).`);
   }
 
@@ -1307,10 +1343,12 @@ export class SiteCheck {
     }
     const problem = this.fetcher.corsProblem(file);
     if (problem !== null) {
-      this.report.add("links.read", "warn", `links.json at ${file.url} ${problem.words}. Callers then ignore it.`);
-      return {};
+      // The site's own page reads links.json from its own origin, which needs no CORS
+      // header, so its links still count for the network's tools.
+      this.report.add("links.read", "warn", `links.json at ${file.url} ${problem.words}. Partner sites can't read it, but this site's own page can, so the check still uses its links.`);
+    } else {
+      this.report.add("links.read", "pass", `${file.url} is public JSON.`);
     }
-    this.report.add("links.read", "pass", `${file.url} is public JSON.`);
     const networks = doc.networks;
     return networks !== null && typeof networks === "object" && !Array.isArray(networks) ? networks : {};
   }
@@ -1419,9 +1457,12 @@ export class SiteCheck {
     try {
       await this.checkNetworkFile(file, entry, base, manifest, links, label);
     } catch (error) {
-      // An error while checking a network FAILs here. That network's later checks are not
-      // run; the other networks and the key scan still are.
-      this.report.add("network.parse", "fail", `${label}The check stopped on the network file at ${file.url} with an error: ${SiteCheck.errorText(error)}.`);
+      // An error here is the check's own, such as a parser process that could not start,
+      // so it never fails the site: the check stops, and a batch makes the row ERROR and
+      // checks it again.
+      const stopped = new Error(`The check stopped on the network file at ${file.url} with an error: ${SiteCheck.errorText(error)}. This is a problem in the check, not in the site. Run the check again, and report it if it happens again.`);
+      stopped.code = SiteCheck.CHECK_ERROR;
+      throw stopped;
     }
   }
 

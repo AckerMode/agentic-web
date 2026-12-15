@@ -461,6 +461,13 @@ export class NetworkRules {
       this.add("network.agents", "fail", `The network has ${names.length} agents and ${references} tool references, more than the check loads (agents times references over ${NetworkRules.MAX_SIZE / 1000000} million). This is one of the check's own limits, so the site fails. Split it into smaller networks, or list fewer tools.`);
       return false;
     }
+    // The runtime's validation compares each missing tool with every link slot, so many of
+    // both would hold up the batch the same way.
+    const slots = this.config.link_slots !== null && typeof this.config.link_slots === "object" ? Object.keys(this.config.link_slots).length : 0;
+    if (references * slots > NetworkRules.MAX_SIZE) {
+      this.add("network.agents", "fail", `The network has ${references} tool references and ${slots} link_slots, more than the check loads (references times link_slots over ${NetworkRules.MAX_SIZE / 1000000} million). This is one of the check's own limits, so the site fails. List fewer tools or link slots.`);
+      return false;
+    }
     try {
       this.network = new AgentNetwork(this.config, this.entry.name);
     } catch (error) {

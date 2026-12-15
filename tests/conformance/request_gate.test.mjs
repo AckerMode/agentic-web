@@ -1349,6 +1349,44 @@ class TestRequestGate {
   }
 
   /**
+   * Once an action marked irreversible was called, the page's writes stay blocked for the
+   * rest of the visit, even with no call open, while a GET still goes out. Before that, a
+   * write with no call open goes out, and the next visit starts without the block.
+   */
+  static async testRule12() {
+    const rig = TestRequestGate.rig([
+      RequestGateModelFake.toolStep("call_stage1_1", "website_add_to_cart", "capability", "write"),
+      RequestGateModelFake.toolStep("call_stage1_2", "website_place_order", "capability", "irreversible"),
+    ]);
+    const state = await TestRequestGate.open(rig);
+    await TestRequestGate.callAction(rig, "m1");
+    rig.gate.endTurn();
+    const before = TestRequestGate.paused("w1", "POST", "https://shop.example/api/cart", {
+      body: "{}",
+    });
+    assert.equal(TestRequestGate.decide(rig, before).rule, 11);
+    rig.gate.beginTurn("B");
+    await TestRequestGate.callAction(rig, "m2");
+    rig.gate.endTurn();
+    const retry = TestRequestGate.paused("w2", "POST", "https://shop.example/api/order", {
+      body: "{\"retry\":true}",
+    });
+    assert.equal(TestRequestGate.decide(rig, retry).rule, 12);
+    await TestRequestGate.pause(rig, retry);
+    assert.equal(TestRequestGate.outcome(rig, "w2").action, "fail");
+    assert.equal(TestRequestGate.recorded(rig, "https://shop.example/api/order").kind, "write-held");
+    const get = TestRequestGate.paused("g1", "GET", "https://shop.example/api/order/7");
+    assert.equal(TestRequestGate.decide(rig, get).rule, 11);
+    await rig.gate.endVisit();
+    rig.gate.beginVisit(state, rig.model);
+    rig.gate.beginTurn("load");
+    const next = TestRequestGate.paused("w3", "POST", "https://shop.example/api/cart", {
+      body: "{}",
+    });
+    assert.equal(TestRequestGate.decide(rig, next).rule, 11);
+  }
+
+  /**
    * During an irreversible call a script, style, image or font file goes out, while an
    * XHR GET and a CSP report are blocked; the report is not counted as the page's write.
    */
@@ -2741,6 +2779,7 @@ test("MCP discovery to a listed URL goes out and counts as active until it finis
 test("an MCP tools/call is answered by rule 8 and counts as the call's write", TestRequestGate.testRule8);
 test("an MCP tools/call with the fake key during a call is rule 4 and the call's stopped MCP call", TestRequestGate.testRule4McpCall);
 test("a write during a window is blocked, a GET is not, unless the window is irreversible", TestRequestGate.testRule9);
+test("after an irreversible call, the page's writes stay blocked for the rest of the visit", TestRequestGate.testRule12);
 test("static files go out during an irreversible call, and a CSP report is blocked", TestRequestGate.testRule9StaticFiles);
 test("a top navigation after load is Aborted, an iframe's document BlockedByClient", TestRequestGate.testRule10);
 test("anything else goes out with a proxy ticket for its host and port", TestRequestGate.testRule11);

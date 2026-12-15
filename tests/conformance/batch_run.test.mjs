@@ -500,6 +500,21 @@ class TestBatchRun {
   }
 
   /**
+   * A plain list whose line doesn't start with an http(s) URL, such as a CSV export given
+   * without --column, stops the batch, naming the line but never showing it.
+   */
+  static async testPlainListNeedsUrls() {
+    const run = new BatchRun({}, null, null);
+    const csv = "Project Title,Submission Url,Email\nHarbor,https://a.example,ann@example.com\n";
+    assert.throws(TestBatchRun.items.bind(null, run, csv), {
+      message: "Line 1 of the list doesn't start with an http or https URL. A plain list has one URL and an optional label per line. For a CSV export, give the column of site URLs with --column.",
+    });
+    const good = TestBatchRun.items(run, "# sites\nhttps://a.example/ Harbor\nHTTP://localhost:8080/\n");
+    assert.equal(good.length, 2);
+    assert.equal(good[0].label, "Harbor");
+  }
+
+  /**
    * Call items() on a batch, for assert.throws.
    *
    * :param run: The BatchRun.
@@ -2438,9 +2453,10 @@ class TestBatchRun {
       assert.equal(refused.pages.calls.length, 0);
       table = await TestBatchRun.readTable(out);
       assert.equal(table[1][8], "PENDING");
-      const working = await TestBatchRun.pageRun(TestBatchRun.pageOptions(input, out), null);
+      // With the key fixed, the stopped batch goes on, as its last line says.
+      const working = await TestBatchRun.pageRun(TestBatchRun.resumeOptions(csv), null);
       assert.equal(working.code, 0, working.lines.join("\n"));
-      assert.equal(working.lines[3], TestBatchRun.OPENAI_ONLY);
+      assert.ok(working.lines.includes(TestBatchRun.OPENAI_ONLY), working.lines.join("\n"));
       assert.equal(working.pages.calls.length, 2);
       table = await TestBatchRun.readTable(out);
       assert.equal(table[2][8], "PASS");
@@ -3537,6 +3553,10 @@ class TestBatchRun {
         "https://site.example/harbor Harbor",
         `${TestBatchRun.LEAK} Leak`,
       ]);
+      // A new batch refuses a folder with an earlier run's table, so that run's files go
+      // first; the other files stay.
+      await rm(path.join(out, "results.csv"));
+      await rm(path.join(out, "batch_state.json"));
       const lines = [];
       const run = new BatchRun(TestBatchRun.listOptions(leaky, out, 0), new StubWeb(routes).fetch, TestBatchRun.keep.bind(null, lines));
       await run.run();
@@ -4062,8 +4082,17 @@ class TestBatchRun {
       });
       assert.equal(rerun.code, 0, rerun.lines.join("\n"));
       assert.equal(pages.calls[pages.calls.length - 1].options.priorRequests, null);
-      // A fresh batch in the same folder is a new judging run, so the evidence left there
-      // counts for nothing.
+      // A fresh batch refuses a folder that still holds an earlier run's table and state.
+      const refused = TestBatchRun.pageRun(TestBatchRun.pageOptions(input, out), {
+        pages: new StubPages(null),
+      });
+      await assert.rejects(refused, {
+        message: `${out} already holds an earlier batch's results. To go on with it, run: node conformance/check_site.mjs --resume ${csv} --timeout 1000 --concurrency 1 --retry-delay 0. Or give --out an empty folder.`,
+      });
+      // Once they are gone, it is a new judging run, so the evidence left in sites/ counts
+      // for nothing.
+      await rm(csv);
+      await rm(path.join(out, "batch_state.json"));
       const fresh = new StubPages(null);
       const again = await TestBatchRun.pageRun(TestBatchRun.pageOptions(input, out), {
         pages: fresh,
@@ -4959,6 +4988,7 @@ class TestBatchRun {
 test("a CSV export gives one result per row and copies only label and URLs", TestBatchRun.testCsvExport);
 test("a URL list gives one result per line", TestBatchRun.testUrlList);
 test("a missing column lists the columns", TestBatchRun.testMissingColumn);
+test("a plain list line without an http(s) URL stops the batch without showing the line", TestBatchRun.testPlainListNeedsUrls);
 test("the fallback column is read when the main column has no site URL", TestBatchRun.testFallbackColumn);
 test("a hosting platform's own address is skipped, but its subdomains are sites", TestBatchRun.testPlatformHosts);
 test("DOWN rows are checked again, the new results replace the old, and a row still DOWN fails with the reason", TestBatchRun.testDownRowsCheckedAgain);

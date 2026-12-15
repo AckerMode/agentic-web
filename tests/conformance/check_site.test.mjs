@@ -10,6 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { AddressGuard } from "../../conformance/address_guard.mjs";
 import { CheckSiteCommand } from "../../conformance/check_site.mjs";
 import { CsvTable } from "../../conformance/csv_table.mjs";
 import { KeyVault } from "../../conformance/key_vault.mjs";
@@ -1242,6 +1243,36 @@ class TestCheckSiteCommand {
   }
 
   /**
+   * Stand in for dns.promises.lookup: every name resolves to one public address.
+   *
+   * :param host: The name.
+   * :param options: The lookup's options.
+   * :return: The addresses.
+   */
+  static async publicLookup(host, options) {
+    return [
+      {
+        address: "93.184.215.14",
+        family: 4,
+      },
+    ];
+  }
+
+  /**
+   * The guard main() gets wraps the fetch, so a site on the runner's network is never
+   * requested and FAILs site.url.
+   */
+  static async testGuardWrapsFetch() {
+    const web = new StubWeb(StubWeb.site(StubWeb.manifest(), StubWeb.network()));
+    const lines = [];
+    const guard = new AddressGuard(TestCheckSiteCommand.publicLookup, {});
+    const code = await CheckSiteCommand.main(["https://10.0.0.5/harbor", "--files-only"], web.fetch, TestCheckSiteCommand.keep.bind(null, lines), null, null, null, guard);
+    assert.equal(code, 1, lines.join("\n"));
+    assert.equal(lines[lines.length - 1], "Result: FAIL (S1 site.url)");
+    assert.equal(web.requests.length, 0);
+  }
+
+  /**
    * A problem before the page check starts, here a screenshot folder that can't be made,
    * is a page check error: the file check's report is still printed, and the run exits 2.
    */
@@ -1601,6 +1632,7 @@ test("the signal hook deletes only the run's files that hold a real key", TestCh
 test("--resume, --rerun, --reevaluate and --finalize need a results.csv", TestCheckSiteCommand.testBatchModes);
 test("a missing or refused key stops one site before the page check, and a working key gets a line", TestCheckSiteCommand.testKeyStop);
 test("a problem before the page check starts still prints the file check's report", TestCheckSiteCommand.testSetupErrorKeepsReport);
+test("the guard main() gets keeps the file check off the runner's network", TestCheckSiteCommand.testGuardWrapsFetch);
 test("the command runs the real page check with the single-site options and prints its result", TestCheckSiteCommand.testRealPageCheck);
 test("--chrome, --show-browser and --local-site reach the real page check's Chrome and gates", TestCheckSiteCommand.testRealPageOptions);
 test("the real page check's unmade real request, ERROR and missing Chrome end the command as they should", TestCheckSiteCommand.testRealPageCheckEnds);

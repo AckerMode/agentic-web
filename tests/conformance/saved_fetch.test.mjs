@@ -602,6 +602,8 @@ class TestSavedFetch {
         report.addPage(PageCheck.notRun("files-only", null));
         delete saved.row;
         delete saved.label;
+        // Only the time the check started can differ between the run and its replay.
+        report.checkedAt = saved.checked_at;
         assert.deepEqual(report.toJson(), saved, `row ${row}`);
         assert.equal(`${report.lines().join("\n")}\n`, text, `row ${row}`);
         // The saved report shows PASS or FAIL; the check's own state is compared here.

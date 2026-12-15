@@ -1352,6 +1352,28 @@ class TestNetworkRules {
   }
 
   /**
+   * Many missing tools and many link_slots FAIL as one of the check's own limits, before
+   * the runtime's validation compares every missing tool with every slot.
+   */
+  static async testManyLinkSlotsFail() {
+    const network = TestNetworkRules.networkWith([]);
+    const missing = [];
+    for (let index = 0; index < 4000; index += 1) {
+      missing.push(`missing_${index}`);
+    }
+    network.tools[0].tools = missing;
+    network.link_slots = {};
+    for (let index = 0; index < 3000; index += 1) {
+      network.link_slots[`slot_${index}`] = {};
+    }
+    const start = performance.now();
+    const report = TestNetworkRules.check(network, StubWeb.manifest(), {});
+    const elapsed = performance.now() - start;
+    assert.equal(TestNetworkRules.text(report, "network.agents"), "fail: The network has 4000 tool references and 3000 link_slots, more than the check loads (references times link_slots over 10 million). This is one of the check's own limits, so the site fails. List fewer tools or link slots.");
+    assert.ok(elapsed < TestNetworkRules.LARGE_MS, `${elapsed} ms`);
+  }
+
+  /**
    * A coded tool that no agent lists does not ground the network, since no agent can call
    * it, and the review says so.
    */
@@ -2658,6 +2680,7 @@ test("coded tools ground the network only with a declared bundle", TestNetworkRu
 test("an MCP server visitors cannot reach warns and does not ground the network", TestNetworkRules.testUnreachableMcpServers);
 test("an MCP server the reference runtime's peer policy refuses warns", TestNetworkRules.testPeerPolicyRefusesMcpServers);
 test("a network too large to load fails as one of the check's own limits, and is checked quickly", TestNetworkRules.testLargeNetworkFails);
+test("many missing tools times many link_slots fails as one of the check's own limits", TestNetworkRules.testManyLinkSlotsFail);
 test("a coded tool no agent lists does not ground the network", TestNetworkRules.testUnlistedCodedToolsDoNotGround);
 test("allow rules outside neuro-san's forms, true and \"*\" fail in each direction", TestNetworkRules.testPrivateContextRulesThatFail);
 test("false, lists and dicts pass, naming only the fields that pass", TestNetworkRules.testPrivateContextRulesThatPass);

@@ -82,6 +82,7 @@ export class SavedFetch {
       });
     }
     // The last URL of a redirect loop, and a URL that is not https, were never requested.
+    // A URL the AddressGuard refused is kept, so its replay gives the same error.
     if (hops.length > PublicFetch.MAX_REDIRECTS || file.error === PublicFetch.NOT_HTTPS) {
       return;
     }

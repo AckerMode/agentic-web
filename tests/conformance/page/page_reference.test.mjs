@@ -385,12 +385,15 @@ class TestPageReference {
     TestPageReference.assertScriptedPass(run);
     TestPageReference.assertRealPass(run);
     assert.equal(PageSuite.statusOf(run.result, "page.grounded"), "pass");
-    // Listed actions the page never offers (bridge-only ones) only warn.
+    // Listed actions the page never offers, the bridge-only ones, get an INFO, not a WARN.
+    let bridgeOnly = 0;
     for (const finding of PageSuite.findingsOf(run.result, "page.grounded")) {
-      if (finding.status === "warn") {
-        assert.match(finding.message, PageSuite.messagePattern("notOffered"));
+      assert.notEqual(finding.status, "warn", finding.message);
+      if (finding.status === "info" && PageSuite.messagePattern("notOfferedAction").test(finding.message)) {
+        bridgeOnly += 1;
       }
     }
+    assert.ok(bridgeOnly > 0, "the bridge-only actions get their INFO");
   }
 
   /**

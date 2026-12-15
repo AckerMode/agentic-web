@@ -337,6 +337,11 @@ export class BatchRun {
       return;
     }
     this.csvPath = path.join(this.options.out, "results.csv");
+    // A new run would replace an earlier run's table and state, such as which rows had
+    // their second check and how many requests used the runner's key.
+    if (existsSync(this.csvPath) || existsSync(this.statePath())) {
+      throw new Error(`${this.options.out} already holds an earlier batch's results. To go on with it, run: ${this.resumeCommand()}. Or give --out an empty folder.`);
+    }
     const text = await readFile(this.options.batch, "utf8");
     const items = this.items(text);
     await mkdir(path.join(this.options.out, "sites"), {
@@ -2564,6 +2569,11 @@ export class BatchRun {
         continue;
       }
       const parts = line.split(/\s+/);
+      if (!/^https?:\/\//i.test(parts[0])) {
+        // A CSV export read as a plain list would put names and emails in the results, so
+        // the batch stops before it writes anything. The line itself is never shown.
+        throw new Error(`Line ${index + 1} of the list doesn't start with an http or https URL. A plain list has one URL and an optional label per line. For a CSV export, give the column of site URLs with --column.`);
+      }
       items.push({
         row: index + 1,
         label: parts.slice(1).join(" "),

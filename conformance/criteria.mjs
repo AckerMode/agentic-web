@@ -17,6 +17,12 @@
  */
 export class Criteria {
   /**
+   * The check's version, given in each JSON report. Each fix after release changes it, so
+   * a saved result says which version made it.
+   */
+  static VERSION = "1.0.0";
+
+  /**
    * The start of every page check's id.
    */
   static PAGE_PREFIX = "page.";
@@ -203,7 +209,7 @@ export class Criteria {
     {
       id: "page.asks",
       code: "P4",
-      title: "The page asks before an irreversible action",
+      title: "The page asks before an action marked irreversible",
       spec: "§3.1",
       basis: "relaxed",
     },

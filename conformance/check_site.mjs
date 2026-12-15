@@ -23,6 +23,7 @@ import { mkdir, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { AddressGuard } from "./address_guard.mjs";
 import { BatchRun } from "./batch_run.mjs";
 import { ChromeSession } from "./chrome_session.mjs";
 import { KeyVault } from "./key_vault.mjs";
@@ -559,9 +560,11 @@ export class CheckSiteCommand {
    * :param notice: A function that prints one notice line, or null to use print. With
    *   --json, the page check's error line and the lines about deleted key files go here,
    *   so print gets only the JSON report.
+   * :param guard: An AddressGuard that keeps the file check off the runner's computer and
+   *   network, or null for none, as in tests whose fetch is a stand-in.
    * :return: The process exit code.
    */
-  static async main(argv, fetchImpl, print, secondFetch = null, pageFactory = null, notice = null) {
+  static async main(argv, fetchImpl, print, secondFetch = null, pageFactory = null, notice = null, guard = null) {
     let options = null;
     try {
       options = CheckSiteCommand.parseArgs(argv);
@@ -570,6 +573,13 @@ export class CheckSiteCommand {
       return 2;
     }
     const notices = options.json && typeof notice === "function" ? notice : print;
+    if (guard !== null) {
+      // A batch checks other people's sites, so it refuses this computer too; a check of
+      // one site may reach this computer, so a team can check a site before publishing it.
+      const single = options.batch === null && options.resume === null && options.rerun === null;
+      fetchImpl = guard.wrap(fetchImpl, single);
+      secondFetch = secondFetch === null ? null : guard.wrap(secondFetch, single);
+    }
     try {
       if (options.batch !== null || options.resume !== null || options.rerun !== null) {
         const batch = new BatchRun(options, fetchImpl, print, secondFetch, pageFactory);
@@ -972,5 +982,5 @@ export class CheckSiteCommand {
 // Run only when node starts this file, not when a test imports CheckSiteCommand.
 if (CheckSiteCommand.isScript(import.meta.url)) {
   // Notices go to stderr, so --json leaves one JSON value on stdout.
-  process.exitCode = await CheckSiteCommand.main(process.argv.slice(2), fetch, console.log, NodeHttpFetch.fetch, null, console.error);
+  process.exitCode = await CheckSiteCommand.main(process.argv.slice(2), fetch, console.log, NodeHttpFetch.fetch, null, console.error, new AddressGuard());
 }

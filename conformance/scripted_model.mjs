@@ -77,7 +77,7 @@ export class ScriptedModel {
    * Prefixes a tool name may carry before the action's own name. bareName() drops the
    * first one that matches.
    */
-  static PREFIXES = ["website_", "action:", "site_action:", "site_action_", "mcp_"];
+  static PREFIXES = PageRules.TOOL_PREFIXES;
 
   /**
    * How the reference runtime's partner and link tools start their descriptions

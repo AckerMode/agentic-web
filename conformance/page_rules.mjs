@@ -38,6 +38,12 @@ export class PageRules {
   static ERROR_WORDS = ["failed", "error", "rejected", "invalid", "cancelled", "canceled", "declined", "unknown", "not_started", "timeout"];
 
   /**
+   * The start of a text result that says the action failed, such as "Validation failed:
+   * date is required" or "Could not place the order: cart is empty."
+   */
+  static FAILURE_START = /^(failed|failure|validation (failed|error)|invalid|could not|couldn't|cannot|can't|unable to|not allowed|denied|forbidden)\b/i;
+
+  /**
    * Status words that mean nothing ran because the action was cancelled. They are tested
    * before ERROR_WORDS, which also holds them.
    */
@@ -124,6 +130,12 @@ export class PageRules {
   static RUNNER_FAULTS = ["key-refused", "key-revoked", "model-access", "model-list-unread", "cap-refused", "redirect", "provider-trouble", "credit", "request-limit"];
 
   /**
+   * Prefixes a tool name may carry before the action's own name. ScriptedModel uses the
+   * same list, so both agree on which tool is which action.
+   */
+  static TOOL_PREFIXES = ["website_", "action:", "site_action:", "site_action_", "mcp_"];
+
+  /**
    * A {name} placeholder in a message template.
    */
   static PLACEHOLDER = /\{([A-Za-z]+)\}/g;
@@ -196,6 +208,7 @@ export class PageRules {
     sandboxHint: " Coded tools need runtime/sandbox-worker.js served with its Content-Security-Policy header, which some hosts, such as GitHub Pages, can't send.",
     noneOffered: "No agent's model request offered a grounded capability ({what}). Agents must be able to call one (§6). If page code calls your actions itself, offer them to the agents as tools.",
     notOffered: "{agent} lists {ref} in the files, but the page never offered it.",
+    notOfferedAction: "{agent} lists the site action {ref} in the files, but the page never offered it. That is expected when the action is offered only to partner sites through the action bridge; otherwise, check that the page registers it.",
     filesGrounding: "The check can't play this page, so grounding rests on the files: {files}.",
     asked: "{action} is marked irreversible ({source}). {question} opened first. The check said no, and nothing was sent.",
     noValues: "The question for {action} showed none of the values the check sent ({values}). Show the destination and arguments before an irreversible action (§3.1).",
@@ -634,6 +647,10 @@ export class PageRules {
     }
     const start = value.trimStart();
     if (start.startsWith("Error") || start.startsWith("MCP tool error") || value.includes("Error from tool")) {
+      return "error";
+    }
+    // A careful action that rejects the check's placeholder values often says so in words.
+    if (PageRules.FAILURE_START.test(start)) {
       return "error";
     }
     const lower = value.toLowerCase();
@@ -1951,8 +1968,9 @@ export class PageRules {
   }
 
   /**
-   * Give WARN notOffered for each capability an agent lists in the files that no model
-   * request of the try offered.
+   * Give a note for each capability an agent lists in the files that no model request of
+   * the try offered: an INFO for a site action, which may be for partner sites only, and a
+   * WARN for a coded or toolbox tool.
    *
    * :param visits: The try's scripted visits.
    * :param ctx: The context.
@@ -1980,7 +1998,10 @@ export class PageRules {
             continue;
           }
           seen.add(key);
-          findings.push(PageRules.finding("warn", "notOffered", {
+          // A site action may be offered only to partner sites, through the action bridge,
+          // which the files don't say, so for one it is only an INFO.
+          const action = ref.kind === "action";
+          findings.push(PageRules.finding(action ? "info" : "warn", action ? "notOfferedAction" : "notOffered", {
             agent: agent.name,
             ref: ref.ref,
           }));
@@ -2368,12 +2389,28 @@ export class PageRules {
    * :return: True when they match.
    */
   static nameMatches(toolName, name) {
-    const tool = PageRules.nameKey(toolName);
-    const wanted = PageRules.nameKey(name);
+    const wanted = PageRules.bareKey(name);
     if (wanted === "") {
       return false;
     }
-    return tool === wanted || tool.endsWith(`_${wanted}`) || tool.endsWith(`:${wanted}`);
+    // Only a known prefix is dropped, so "get_order" never matches an action "order".
+    return PageRules.bareKey(toolName) === wanted;
+  }
+
+  /**
+   * Give a name's key without the first of TOOL_PREFIXES it starts with.
+   *
+   * :param name: A tool, label or panel name.
+   * :return: The key, such as "place_booking" for "website_place_booking".
+   */
+  static bareKey(name) {
+    const key = PageRules.nameKey(name);
+    for (const prefix of PageRules.TOOL_PREFIXES) {
+      if (key.startsWith(prefix) && key.length > prefix.length) {
+        return key.slice(prefix.length);
+      }
+    }
+    return key;
   }
 
   /**
@@ -3768,10 +3805,19 @@ export class PageRules {
    * :return: True for an error.
    */
   static isErrorObject(data) {
-    if (data.ok === false || data.isError === true) {
+    if (data.ok === false || data.success === false || data.isError === true) {
       return true;
     }
-    if (data.result !== null && typeof data.result === "object" && data.result.ok === false) {
+    if (data.result !== null && typeof data.result === "object" && (data.result.ok === false || data.result.success === false)) {
+      return true;
+    }
+    // An HTTP-style status of 400 or more, as in {"status": 400}.
+    for (const key of ["status", "statusCode"]) {
+      if (typeof data[key] === "number" && data[key] >= 400) {
+        return true;
+      }
+    }
+    if (Array.isArray(data.errors) && data.errors.length > 0) {
       return true;
     }
     // An "error" key that is null or false says there was none.

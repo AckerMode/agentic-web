@@ -28,6 +28,12 @@ export class NetworkParser {
   static MEMORY_LIMIT_MB = 256;
 
   /**
+   * How long the child process may take to start and load the parser, in milliseconds.
+   * Missing it is the check's own problem, never the site's.
+   */
+  static START_LIMIT_MS = 30000;
+
+  /**
    * The argument that starts this module as the parser's child process.
    */
   static CHILD_FLAG = "--parse-hocon";
@@ -138,15 +144,45 @@ export class NetworkParser {
       resolve: resolve,
       settled: false,
       errorText: "",
+      text: text,
+      timeLimitMs: timeLimitMs,
+      ready: false,
       timer: null,
     };
-    state.timer = setTimeout(NetworkParser.outOfTime.bind(null, state), timeLimitMs);
+    // The parse's own time limit starts only once the child says it is ready, so a slow
+    // start on a busy machine never counts against the site's file.
+    state.timer = setTimeout(NetworkParser.noStart.bind(null, state), NetworkParser.START_LIMIT_MS);
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", NetworkParser.keepErrorText.bind(null, state));
     child.on("message", NetworkParser.answered.bind(null, state));
     child.on("error", NetworkParser.failed.bind(null, state));
     child.on("close", NetworkParser.closed.bind(null, state));
-    child.send(text, NetworkParser.sent.bind(null, state));
+  }
+
+  /**
+   * Send the text once the child is ready, and start the parse's time limit.
+   *
+   * :param state: The parse's state, from startChild().
+   */
+  static begin(state) {
+    // A child that says it is ready after its start limit already settled the parse gets
+    // nothing, so no timer outlives the parse.
+    if (state.settled) {
+      return;
+    }
+    state.ready = true;
+    clearTimeout(state.timer);
+    state.timer = setTimeout(NetworkParser.outOfTime.bind(null, state), state.timeLimitMs);
+    state.child.send(state.text, NetworkParser.sent.bind(null, state));
+  }
+
+  /**
+   * Settle the parse with an error when the child never said it was ready.
+   *
+   * :param state: The parse's state, from startChild().
+   */
+  static noStart(state) {
+    NetworkParser.finish(state, null, new Error(`The HOCON parser's process did not start within ${NetworkParser.START_LIMIT_MS / 1000} seconds`));
   }
 
   /**
@@ -165,9 +201,17 @@ export class NetworkParser {
    * Settle the parse with the child's answer.
    *
    * :param state: The parse's state, from startChild().
-   * :param message: ok and value when the parser returned, or ok false when it threw.
+   * :param message: First ready true, once the child has loaded the parser; then ok and
+   *   value when the parser returned, or ok false when it threw.
    */
   static answered(state, message) {
+    if (!state.ready) {
+      // The first message only says the child has loaded the parser.
+      if (message !== null && typeof message === "object" && message.ready === true) {
+        NetworkParser.begin(state);
+      }
+      return;
+    }
     if (message !== null && typeof message === "object" && message.ok === true && NetworkParser.isObject(message.value)) {
       NetworkParser.finish(state, NetworkParser.result("object", message.value), null);
       return;
@@ -254,6 +298,10 @@ export class NetworkParser {
       return;
     }
     process.once("message", NetworkParser.reply);
+    // The parser module is loaded by now, so the parent can start the parse's clock.
+    process.send({
+      ready: true,
+    });
   }
 
   /**

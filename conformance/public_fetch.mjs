@@ -1,5 +1,7 @@
 // Fetches a site's public files the way a browser on another site asks for them.
 
+import { AddressGuard } from "./address_guard.mjs";
+
 /**
  * Reads public files with another site's Origin header and judges their CORS header.
  *
@@ -20,7 +22,8 @@
  * allows it and the request has stayed on loopback. The runner's computer can reach private
  * services that answer plain http, such as a cloud's credentials address, and a site
  * could point the check at one. So any other URL, or a redirect to one, ends the request
- * without an answer.
+ * without an answer. The command line also wraps the fetch in an AddressGuard, which
+ * refuses https to the runner's computer or network; such a request ends with REFUSED.
  */
 export class PublicFetch {
   /**
@@ -57,6 +60,12 @@ export class PublicFetch {
    * The error a file gets when the check did not request it, since it is not https.
    */
   static NOT_HTTPS = "not requested, since it is not https";
+
+  /**
+   * The error of a request the AddressGuard refused: its address is on the runner's own
+   * computer or network.
+   */
+  static REFUSED = "not requested, since its address is on the runner's computer or network";
 
   /**
    * The most bytes to read from one body. The read stops there.
@@ -513,6 +522,10 @@ export class PublicFetch {
   static reason(error) {
     if (error && (error.name === "TimeoutError" || error.name === "AbortError")) {
       return PublicFetch.TIMED_OUT;
+    }
+    // The fixed text, so the report never says which inner addresses a name resolves to.
+    if (error && error.code === AddressGuard.CODE) {
+      return PublicFetch.REFUSED;
     }
     if (error && error.cause && error.cause.code) {
       return error.cause.code;

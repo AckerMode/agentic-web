@@ -121,6 +121,8 @@ export class Report {
     this.page = null;
     // { message } when the page check could not finish for the runner's own reasons.
     this.incomplete = null;
+    // When the check started, so a saved result says when it was made.
+    this.checkedAt = new Date().toISOString();
   }
 
   /**
@@ -889,7 +891,8 @@ export class Report {
   /**
    * Return the report as plain JSON data, with each URL and error as shown() shows it.
    *
-   * :return: The url, result (PASS or FAIL, see verdict()), retry (see retry()), summary
+   * :return: The url, check_version (Criteria.VERSION), checked_at (when the check
+   *   started, as an ISO time), result (PASS or FAIL, see verdict()), retry (see retry()), summary
    *   (the result line), checks with their findings, the files read, and page. A finding
    *   the page check settled has settled_by. Each file has url (the final URL),
    *   requested, redirects (each hop's url and status), status, error and second_client
@@ -937,6 +940,8 @@ export class Report {
     }
     return {
       url: Report.shown(this.url),
+      check_version: Criteria.VERSION,
+      checked_at: this.checkedAt,
       result: this.verdict(),
       retry: this.retry(),
       summary: this.summary(),

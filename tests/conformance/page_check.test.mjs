@@ -91,6 +91,16 @@ class TestPageCheck {
   }
 
   /**
+   * Keep a printed line, for a test that reads the page check's progress lines.
+   *
+   * :param lines: The list to add to.
+   * :param line: The line.
+   */
+  static keep(lines, line) {
+    lines.push(line);
+  }
+
+  /**
    * Run a world's page with the bakery's facts changed as given.
    *
    * :param scenario: The world's scenario.
@@ -783,6 +793,27 @@ class TestPageCheck {
     assert.equal(twice.result.verdict.tryScores[0].scores["page.runs"], "fail");
     assert.equal(twice.result.verdict.runs, "pass");
     assert.deepEqual(TestPageCheck.realPlans(twice.world), ["key otari"]);
+  }
+
+  /**
+   * Once a site's tries have used SCRIPTED_LIMIT_MS, a crashed try doesn't run again and
+   * no new try starts, so the tries so far decide and the real request still runs.
+   */
+  static async testScriptedLimit() {
+    const timings = Object.assign({}, TestPageCheck.TIMINGS, {
+      scriptedLimitMs: 0,
+    });
+    const lines = [];
+    const cut = await TestPageCheck.run({
+      crashes: 2,
+    }, null, {
+      timings: timings,
+      print: TestPageCheck.keep.bind(null, lines),
+    });
+    assert.deepEqual(TestPageCheck.tries(cut.result), ["1:crashed"]);
+    assert.ok(lines.includes("Page check: the site's tries took 0 minutes in all, so try 1 doesn't run again."), lines.join("\n"));
+    assert.ok(lines.includes("Page check: the site's tries took 0 minutes in all, so no more tries start; the tries so far decide."), lines.join("\n"));
+    assert.equal(cut.result.error, null);
   }
 
   /**
@@ -1951,6 +1982,7 @@ test("lastTry makes no visit once every runner-key request is used", TestPageChe
 test("a page check given earlier request counts starts the site's counts there", TestPageCheck.testPriorRequests);
 test("a page check that starts with the runner-key requests used up makes no real visit and says why", TestPageCheck.testPriorRequestsUsedUp);
 test("a crashed try runs once more with its number", TestPageCheck.testCrashRerun);
+test("past the site's limit for its tries, no try runs again and no new try starts", TestPageCheck.testScriptedLimit);
 test("a page that stops answering is rerun, and a bug in the check is an ERROR", TestPageCheck.testHungAndBug);
 test("a page not served or on the runner's network ends the tries", TestPageCheck.testDownAndRefused);
 test("a page with no message box gets a screenshot next to its evidence file", TestPageCheck.testNoStartScreenshot);

@@ -23,7 +23,9 @@ The file check requests only https, even after a redirect. An http site, manifes
 network file FAILs without being read, and an http `links.json` gets a WARN, since
 callers ignore it. The one exception is a check of one site on a loopback host: it may
 use http to that computer, so you can test a site before you publish it. Its page check
-then needs `--local-site`.
+then needs `--local-site`. The file check never requests an address on the runner's own
+network, such as `https://10.0.0.5/` or a name that resolves to one, so a site can't
+point it at private services (see [Check many sites](#check-many-sites)).
 
 Some hosts' bot rules refuse Node's fetch with a 403 but serve browsers. So when a host
 answers 403, the check asks once more with a second client, built on Node's `http` and
@@ -53,6 +55,18 @@ key is set. The second also gives the check an Otari key for its one real model 
 (see [Keys](#keys)). The third checks only the
 files. The fourth checks a site served on your own computer and shows Chrome's window, so
 you can watch. The last prints the report as JSON.
+
+Before you run it, two things to know:
+
+- **The check uses your site's actions, and some writes can really happen.** It calls
+  the actions your agents offer, those marked irreversible included, with made-up values.
+  It blocks the writes it can see, but not every kind (see
+  [What leaves the machine](#what-leaves-the-machine)). Connect the site to a test
+  backend first, not to real orders or bookings.
+- **If your page has its own chat design**, the check may not find the message box or
+  the send button. Add `data-agent-check` marks to them (see
+  [How the check finds the chat](#how-the-check-finds-the-chat)), such as
+  `<textarea data-agent-check="input">`.
 
 | Option | What it does |
 | --- | --- |
@@ -183,12 +197,22 @@ Key: everything else runs, and the result can still PASS, but it won't confirm t
 A PASS without the real request says so in its result line. A key that is set but refused
 or out of credit stops the run there, within seconds: the result is FAIL and says what to
 fix, such as `the page check didn't run (CONFORMANCE_OTARI_API_KEY was refused (401: …))`.
-Fix the key, or unset it to skip the real request. A site that pays for its own model, or
-whose router is a server the check doesn't know, needs no key. A batch checks its keys
-the same way before its page pass (see [Check many sites](#check-many-sites)). Use keys
-with a low spending limit and access to each provider's common models. A value with a
-space or a control character inside is refused. Your key goes only to its provider's
-model address, never to the page (see [The real request](#the-real-request)).
+Fix the key, or unset it to skip the real request. A site whose router is a server the
+check doesn't know needs no key, and nor does a site that pays for its own model, unless
+its manifest also names a `byok_router` at a provider the check knows: the page check
+falls back to that one when the site's own router fails, so it needs that provider's key.
+A batch checks its keys by the same rule before its page pass (see
+[Check many sites](#check-many-sites)). Use keys with a low spending limit and access to
+each provider's common models. A value with a space or a control character inside is
+refused. Your key goes only to its provider's model address, never to the page (see
+[The real request](#the-real-request)).
+
+For a judging batch, use keys from an account made only for this. The real request is the
+page's own request, with the model the page chose and the text it wrote, so a site could
+choose an expensive model, or send text against the provider's rules from that account.
+The check limits the cost: it makes at most 4 requests with your key per site, pays for
+one answer, and refuses a request of more than about 50,000 input tokens, one that offers
+tools the provider runs itself, a background run, or input the provider fetches by URL.
 
 ## Results
 
@@ -272,8 +296,9 @@ answers. The real request's line quotes the start of the model's reply when ther
 a streamed reply is read only to its first part, which names the model but often holds no
 text yet. A batch prints none of these lines.
 
-With `--json`, the report has `url`, `result` (`PASS` or `FAIL`), `retry`, `summary`,
-`checks`, `files` and `page`. `retry` is true when the check couldn't finish, so a script
+With `--json`, the report has `url`, `check_version` (the check's version, which each fix
+after release changes), `checked_at` (when the check started), `result` (`PASS` or
+`FAIL`), `retry`, `summary`, `checks`, `files` and `page`. `retry` is true when the check couldn't finish, so a script
 can tell "fix the site" from "run it again": the reason is in `summary`, the result line
 as text. Each check
 has `id`, `code`, `title`, `spec`, `basis` (`spec`, `relaxed` as in
@@ -288,6 +313,43 @@ has `id`, `code`, `title`, `spec`, `basis` (`spec`, `relaxed` as in
 error` line and any line about a deleted key file go to standard error. After a page
 check error, `result` is `FAIL`, with `retry` true unless a file check failed, and
 `page.error` holds the message.
+
+A short example, from `--files-only` on a site whose manifest has no CORS header. It is
+trimmed: a real report also lists its other checks, such as `site.url`, and each file read
+under `files`.
+
+```json
+{
+  "url": "https://your-site.example/",
+  "check_version": "1.0.0",
+  "checked_at": "2027-01-11T09:30:00.000Z",
+  "result": "FAIL",
+  "retry": false,
+  "summary": "Result: FAIL (M2 manifest.cors)",
+  "checks": [
+    {
+      "id": "manifest.cors",
+      "code": "M2",
+      "title": "Other sites can read agent-manifest.json (CORS)",
+      "spec": "§3.2, §3.3",
+      "basis": "spec",
+      "status": "fail",
+      "findings": [
+        {
+          "status": "fail",
+          "message": "agent-manifest.json at https://your-site.example/agent-manifest.json sends no Access-Control-Allow-Origin header, so a browser on another site cannot read it. Send Access-Control-Allow-Origin: * with this file. Every agent site needs it, even one that only calls others (§3.3)."
+        }
+      ]
+    }
+  ],
+  "files": [],
+  "page": {
+    "ran": false,
+    "not_run": "files-only",
+    "not_run_detail": null
+  }
+}
+```
 
 A site's text can hold control characters, such as the escape that starts a terminal
 code. Every message, URL, `Check failed` and `Page check stopped` line writes each one as
@@ -352,10 +414,10 @@ never reused. Each row has its own link, such as [M2](#m2).
 | <a id="m3"></a>M3 | `manifest.networks` | `networks` lists one or more entries, each with `name`, `front_man` and `hocon` as non-empty strings, and no name twice (§3.3). A manifest with more than 20 networks FAILs, as one of [the check's own limits](#the-checks-own-limits). |
 | <a id="m4"></a>M4 | `manifest.router` | A path runs the network on a model. See [The router](#the-router) (§3.3, §4). |
 | <a id="m5"></a>M5 | `manifest.peer_policy` | See [Peer policy](#peer-policy) (§3.3). |
-| <a id="l1"></a>L1 | `links.read` | `links.json`, if there is one, is JSON that other sites can read (§3.3). A problem is a WARN, since callers then ignore the file. For one the host did not serve, see [DOWN](#down). |
+| <a id="l1"></a>L1 | `links.read` | `links.json`, if there is one, is JSON that other sites can read (§3.3). A problem is a WARN, since callers then ignore the file. A missing CORS header is a WARN too, but the check still uses the file's links for `network.references`, since the site's own page reads it from its own origin. For one the host did not serve, see [DOWN](#down). |
 | <a id="n1"></a>N1 | `network.read` | `hocon` leads to an http(s) URL that answers 200 (§3.3). A value that is not a full URL is added to the site folder, even one that starts with "/", as the reference runtime does. When a value that starts with "/" answers 404 there but 200 where a link would lead, the message says how to write it. The URL and every redirect must use https: http on a host that is not loopback FAILs, and the check does not request it, so the file is not checked (§3.2, §3.3). Unless the site is on a loopback host, a URL or redirect to one FAILs, since visitors' browsers cannot reach it. The check does not request that URL or use what that redirect gives. |
 | <a id="n2"></a>N2 | `network.cors` | A browser on another site can read the network file, as for `manifest.cors` (§3.2, §3.3). |
-| <a id="n3"></a>N3 | `network.parse` | The file is a JSON or HOCON object (§2, §3.3). Text that is not JSON goes to the reference runtime's HOCON parser, in its own process. A file that parser cannot finish within 10 seconds or 256 MB of memory FAILs, since a visitor's browser would stall on it too. A file nested deeper than 64 levels gets a WARN, since the substitution and local-path check reads no deeper. An error while checking a network FAILs here. That network's later checks are not run; the other networks and the key scan still are. |
+| <a id="n3"></a>N3 | `network.parse` | The file is a JSON or HOCON object (§2, §3.3). Text that is not JSON goes to the reference runtime's HOCON parser, in its own process. A file that parser cannot finish within 10 seconds or 256 MB of memory FAILs, since a visitor's browser would stall on it too. A file nested deeper than 64 levels gets a WARN, since the substitution and local-path check reads no deeper. An error in the check itself while it checks a network, such as a parser process that can't start, never fails the site: the check stops with `Check failed` and exit code 2, and a batch makes the row ERROR and checks it again. |
 | <a id="n4"></a>N4 | `network.data_only` | No value is an unresolved substitution such as `${MODEL}`, and no tool name or MCP descriptor `url` holds one (§2, §2.2). A path on the publisher's computer, such as `/Users/...`, `/home/...`, `C:\...` or `file://...`, is a WARN. |
 | <a id="n5"></a>N5 | `network.agents` | `tools` lists one or more agent objects, each with a unique `name`, and their own `tools`, if any, are lists (§2.1). The PASS names the agents apart from the coded tools (with a `class`) and toolbox tools (with a `toolbox`), which are tools, not agents. A network of tools only FAILs, since a network is one or more agents (§1.2). One agent gets an INFO (§6), whatever tools it has. An agent or coded tool with no function description gets a WARN (§2.1). neuro-san reads it from `function.description`, or from a top-level `description` when `function` is missing or has no `description` and the agent has no top-level `parameters` (§2). A toolbox tool gets its description from the toolbox. Agents and tools that the front agent never reaches, through the `tools` or `args.tools` of any agent or tool, as neuro-san follows them, are named in one WARN, since a run that starts there never runs them. The WARN adds that the reference runtime runs the network without them. When the reference runtime starts at another agent, the WARN says that instead (see `runtime.reference`). The network still runs, and a cycle is fine. A network whose agent count times its tool-reference count is over 10 million FAILs and is not checked further, as one of [the check's own limits](#the-checks-own-limits), since the reference runtime's network code slows down past that. |
 | <a id="n6"></a>N6 | `network.front_agent` | The manifest's `front_man` is an agent in the network (§1.2, §3.1, §3.3), not a coded or toolbox tool, which neuro-san refuses as front man (§2). |
@@ -369,8 +431,8 @@ never reused. Each row has its own link, such as [M2](#m2).
 | <a id="r1"></a>R1 | `runtime.reference` | Not a spec rule, so it never fails a site. See [The reference runtime](#the-reference-runtime). |
 | <a id="p1"></a>P1 | `page.runs` | A model request carries the instructions of an agent of a published network, goes to a router off the visitor's computer, and the page uses the check's answer: it runs the tool the check asked for, or shows the check's final text (§3, §6). A tool call shows it ran when its result comes back, when it asks the visitor, or when the check stops its MCP call or a request of the action's own; another origin's request caught while it runs, such as an analytics post, doesn't count. A call the check makes in an agent's last step, such as with `max_steps` 1, counts too, since the runtime runs it and then shows no text. A chat that runs on the site's own server, with no model request carrying the network leaving the browser, FAILs (§3). So does a page the check can't use as a visitor would, such as one with no message box or start button, or one behind a sign-in wall. See [The page check](#the-page-check). |
 | <a id="p2"></a>P2 | `page.model` | A real model accepts the page's one real request, or the site's own router answers it (§3, §6). With no key set, the check skips the request with an INFO. A problem on your side, such as a refused key, never fails a site. See [The real request](#the-real-request). |
-| <a id="p3"></a>P3 | `page.grounded` | An agent calls a capability the page offers it and gets anything but a refusal to run it (§6). A request the check stopped counts only when it is the action's own. A call still running when the turn ends counts, with an INFO, unless the page dropped it. A CRUSE proposal or a partner tool on offer counts too, with a WARN. It is checked only when `page.runs` passes. See [Grounded capability](#grounded-capability). |
-| <a id="p4"></a>P4 | `page.asks` | Each action marked irreversible that the check calls asks the visitor first, and nothing runs after the check says no (§3.1). With no question first, it FAILs when the action sends a write of its own or returns a result that isn't an error, a refusal or a cancel. An error, refusal or cancel, or no result within 15 seconds, with nothing sent, gives an INFO, and a request of the action's own that the check stopped, such as a GET, adds a WARN. An action is marked irreversible only by an explicit field: `effect: "irreversible"` or `irreversible: true` on a manifest action, a grouped map such as `actions.effects`, an effect in the tool definitions the page sends, or the reference runtime's lists. A name such as `place_order` alone only warns. With no action marked irreversible, it gives an INFO. |
+| <a id="p3"></a>P3 | `page.grounded` | An agent calls a capability the page offers it and gets anything but a refusal to run it (§6). A request the check stopped counts only when it is the action's own. A call still running when the turn ends counts, with an INFO, unless the page dropped it. A CRUSE proposal or a partner tool on offer counts too, with a WARN. A site action an agent lists in the files that the page never offers gets an INFO, since it may be offered only to partner sites through the action bridge; a coded or toolbox tool the page never offers gets a WARN. It is checked only when `page.runs` passes. See [Grounded capability](#grounded-capability). |
+| <a id="p4"></a>P4 | `page.asks` | Each action marked irreversible that the check calls asks the visitor first, and nothing runs after the check says no (§3.1). With no question first, it FAILs when the action sends a write of its own or returns a result that isn't an error, a refusal or a cancel. An error, refusal or cancel, or no result within 15 seconds, with nothing sent, gives an INFO. An error is a result such as `{"ok": false}`, `{"success": false}`, a `status` of 400 or more, a non-empty `errors` list, or text that starts with Error, Failed, Invalid, Could not, Cannot or Unable to, as when an action rejects the check's placeholder values, and a request of the action's own that the check stopped, such as a GET, adds a WARN. An action is marked irreversible only by an explicit field: `effect: "irreversible"` or `irreversible: true` on a manifest action, a grouped map such as `actions.effects`, an effect in the tool definitions the page sends, or the reference runtime's lists. A name such as `place_order` alone only warns. With no action marked irreversible, it gives an INFO. |
 | <a id="p5"></a>P5 | `page.partner` | The page asks before it contacts a partner, and contacts none after the check says no (§3.2, §4). It only warns. |
 | <a id="p6"></a>P6 | `page.key` | The check's fake key goes only to the model router, and the page sends no provider a key written in its own scripts or HTML (§4). The fake key at any other origin FAILs, and so does such a key, as [API keys](#api-keys) says. The fake key in a URL, a prompt or a tool argument on the router's own requests only warns, and so does a Firebase web key. |
 
@@ -583,8 +645,11 @@ does it differently, or where one site is enough. The JSON marks these checks `r
   included, and so does a request the check stopped when it is the action's own, as for
   `page.asks`. A call still running when the turn ends counts, with an INFO. A CRUSE
   proposal or a partner tool on offer counts, with a WARN (§6).
-- `page.asks`: asking means the page or its runtime asks; a question the model writes in
-  the chat doesn't count. Any question avoids the FAIL, and a question that shows none
+- `page.asks`: it checks only the actions the site marks irreversible (§3.1 also names
+  writes). An action with no mark that sends a write without asking gets a WARN, and a
+  name such as `place_order` alone only warns, so a PASS says the marked actions ask
+  first, not that every write does. Asking means the page or its runtime asks; a question
+  the model writes in the chat doesn't count. Any question avoids the FAIL, and a question that shows none
   of the values the check sent only warns, though the spec asks for the destination and
   arguments (§3.1). A write counts as the action's only when the site's own code or
   address sent it. A write that carries the check's fake key gets the check's local
@@ -893,6 +958,10 @@ rules. The check applies the first one that fits:
    connections to hosts where it has a WebSocket open, and refuses new ones there until
    the call ends. So a page loses an open socket at the check's first call and must open
    it again. A WebSocket to a host the page hasn't reached yet is refused during a call.
+   Once the script has called an action marked irreversible, the page's POST, PUT, PATCH
+   and DELETE requests stay blocked for the rest of that visit, even with no call running,
+   so a write the page retries later or sends from a queue never goes out. A model request
+   in a format the check can't read still goes out.
 10. A navigation to another origin after the page loaded is blocked.
 11. Anything else goes out through the proxy, as for any visitor.
 
@@ -914,8 +983,9 @@ The check can't stop a write sent as a GET during a call to an action not marked
 irreversible, a write riding a script, style, image or font request, a WebSocket opened
 during a call to a host the page already reached, a WebRTC connection relayed through a
 TURN server at a host and port the page already reached, an upload that streams its body
-from before the call, or a page that writes something by itself, without the check
-calling an action. Such a write really happens. Nor does rule 1 know the public addresses
+from before the call, a write the page sends after a call ends when no action marked
+irreversible has been called in that visit, or a page that writes something by itself,
+without the check calling an action. Such a write really happens. Nor does rule 1 know the public addresses
 of your network: your router's public address behind NAT, other public subnets of your
 network and networks with public addresses reached through a VPN are not refused (see
 [Check many sites](#check-many-sites)).
@@ -945,9 +1015,9 @@ the result below, and the message says what to fix.
 | More than 5 redirects | The same. | Link to the file's final address. |
 | `--timeout` for each answer, 20 seconds by default | No answer, so the site is DOWN. A batch checks it again. | Make the host answer sooner. |
 | 15 times `--timeout` for all of one site's file requests, 300 seconds by default | The file being read counts as not served, so the site is DOWN. | Make the host answer sooner. |
-| 10 seconds or 256 MB for the HOCON parser on one network file | `network.parse` FAILs. | Make the file smaller or simpler, or publish it as JSON. |
+| 10 seconds or 256 MB for the HOCON parser on one network file, counted from when the parser's process is ready | `network.parse` FAILs. | Make the file smaller or simpler, or publish it as JSON. |
 | More than 20 networks in one manifest | `manifest.networks` FAILs. | List at most 20 networks in the manifest. |
-| More than 10 million agents times tool references in one network | `network.agents` FAILs. | Split it into smaller networks, or list fewer tools. |
+| More than 10 million agents times tool references, or tool references times `link_slots`, in one network | `network.agents` FAILs. | Split it into smaller networks, or list fewer tools or link slots. |
 | 45 seconds for the page to answer | No answer, or a 402, 408, 429 or 5xx answer for the page or a script or style file of its own origin, makes the page DOWN. A page still loading after 45 seconds is used as it is. | Make the page answer sooner. |
 | 15 seconds in all, per visit, to find the key field, the message box or a start button. Saving a key and the reload after it don't count. | With no key field found, the page runs without a key. With no message box or start button, `page.runs` FAILs, unless the page ran its network by itself. | Show them when the page loads, or add `data-agent-check` marks. |
 | A page larger than the scan reads: 50,000 elements, and 5,000 controls or 200 KB of their text, a tenth of it kept for buttons and links | Later controls are not seen. The visit's limits say so, and a `page.runs` FAIL for finding no message box or start button adds a sentence. | Put the chat, or its `data-agent-check` marks, near the start of the page. |
@@ -955,6 +1025,7 @@ the result below, and the message says what to fix.
 | 15 seconds from a message, or a start button press, to the first model request: 5 seconds, then the send button if the message is still in the box, and 10 seconds more. Time with a question open or MCP discovery out stops the clock, for at most 60 seconds per message. | When nothing ran, `page.runs` FAILs. | Send the model request soon after the visitor's message. |
 | 30 seconds for the page to answer each of the check's DevTools commands | That try runs once more. When the page stops answering again, the try fails, and `page.runs` FAILs when that happens in the tries that decide. | Keep the page's main thread free. |
 | 12 minutes for each try, and 5 minutes for each real visit, also checked between a visit's steps | The visit stops where it is, and the check judges what it saw by then. | Make the page and its actions answer sooner. |
+| 40 minutes for all of one site's tries, second runs included, so one site can't hold up a batch | No new try, and no second run of a crashed or stalled try, starts after that; the tries so far decide, and the real request still runs. Three whole tries fit, so only a site whose tries crash or stall meets it. | Keep the page from crashing or stalling. |
 | 60 seconds for a site's own router to start answering the real request | No answer counts as DOWN, and a batch checks it again. A site that pays for its model and has a key field gets a fake key instead, with a WARN. | Make the router answer sooner. |
 
 ## What Stage 1 does not check
@@ -995,7 +1066,7 @@ node conformance/check_site.mjs --finalize results/results.csv
 | Option | What it does |
 | --- | --- |
 | `--batch <file>` | The input file. |
-| `--out <folder>` | The folder for `results.csv` and each site's reports. It is needed with `--batch`. |
+| `--out <folder>` | The folder for `results.csv` and each site's reports. It is needed with `--batch`. A new batch refuses a folder that already holds an earlier batch's `results.csv` or `batch_state.json`, so it can't replace that run's state, and prints the `--resume` command that goes on with it. A plain list whose line doesn't start with an http or https URL also stops the batch before it writes anything, naming the line but not showing it, since a CSV export given without `--column` would otherwise put names and emails in the results. |
 | `--column <name>` | The CSV column that holds the site URL. Without it, the file is read as text. |
 | `--fallback-column <name>` | The column to read when the site column has no site URL. It needs `--column`. |
 | `--label-column <name>` | The column that holds each row's label, such as the project title. It needs `--column`. |
@@ -1019,13 +1090,16 @@ results. Keep the export and the results out of this repository. A batch request
 https, with no exception for a loopback host. An http site, manifest or network file
 FAILs without being read, and an http `links.json` gets a WARN. For every request a page
 makes, the page check refuses loopback, private and link-local addresses, and this
-computer's own addresses with the IPv6 /64 of each public one. It can't know your
-router's public address behind NAT, other public subnets of your network, or networks
-with public addresses reached through a VPN. The file check refuses none of these: it
-opens any https address, and some can be on your own network, such as an office
-intranet. So run the whole batch, both parts, off office networks and VPNs, on a machine
-with nothing private listening on it, and on a network with nothing reachable at its
-public address.
+computer's own addresses with the IPv6 /64 of each public one. The file check refuses the
+same addresses, by number or by a name that resolves there, before it sends anything: such
+a site, manifest or network file FAILs as one the check did not request, never DOWN. A
+check of one site still reaches this computer, so a team can check a site before
+publishing it. Neither part can know your router's public address behind NAT, other
+public subnets of your network, or networks with public addresses reached through a VPN,
+and the file check's fetch looks a name up again when it connects, so a name that answers
+differently the second time isn't caught. So run the whole batch, both parts, off office
+networks and VPNs, on a machine with nothing private listening on it, and on a network
+with nothing reachable at its public address.
 
 A batch runs in this order:
 
@@ -1135,7 +1209,7 @@ next, follow it.
 
 | File | What it holds |
 | --- | --- |
-| `results.csv` | One row per input row: `row`, `label`, `url`, `result`, `failed_checks`, `review_checks`, `first_problem`, `other_urls`, `page_result`, `real_request` and `settled_reviews`. The check columns hold check ids separated by spaces. `failed_checks` includes a check that was reading when the host did not serve a file. For a DOWN row in the first table, `first_problem` names that file, and a row still DOWN at the second check becomes a FAIL that says so first. For a FAIL row, it is the first settled failure, and for a REVIEW row the first REVIEW message. `page_result` is `PASS` (no page check failed), `FAIL`, `DOWN`, `INCOMPLETE` (its last real request is still due), `ERROR`, `NOT RUN` or `PENDING`. `real_request` is `made: <status> (<fault>)`, `not made: <reason>`, such as `not made: request-limit` when the 4 requests a site may get with your key were already used, or `not needed` when `page.runs` failed. `settled_reviews` lists each REVIEW the page check settled, such as `manifest.router:PASS`. A cell that starts with `=`, `+`, `-` or `@`, such as a project name, gets a `'` in front, so a spreadsheet shows it as text instead of running it as a formula. |
+| `results.csv` | One row per input row: `row`, `label`, `url`, `result`, `failed_checks`, `review_checks`, `first_problem`, `other_urls`, `page_result`, `real_request` and `settled_reviews`. The `result` column keeps the batch's working states, such as DOWN and PENDING, while each row's JSON report gives only PASS or FAIL. With `--files-only`, which isn't for judging, a row whose files pass says PASS here and FAIL in its JSON report, since the page check didn't run. The check columns hold check ids separated by spaces. `failed_checks` includes a check that was reading when the host did not serve a file. For a DOWN row in the first table, `first_problem` names that file, and a row still DOWN at the second check becomes a FAIL that says so first. For a FAIL row, it is the first settled failure, and for a REVIEW row the first REVIEW message. `page_result` is `PASS` (no page check failed), `FAIL`, `DOWN`, `INCOMPLETE` (its last real request is still due), `ERROR`, `NOT RUN` or `PENDING`. `real_request` is `made: <status> (<fault>)`, `not made: <reason>`, such as `not made: request-limit` when the 4 requests a site may get with your key were already used, or `not needed` when `page.runs` failed. `settled_reviews` lists each REVIEW the page check settled, such as `manifest.router:PASS`. A cell that starts with `=`, `+`, `-` or `@`, such as a project name, gets a `'` in front, so a spreadsheet shows it as text instead of running it as a formula. |
 | `batch_state.json` | The batch's options, `--timeout`, `--chrome`, `--concurrency` and `--retry-delay` included, and each row's state, with the requests its page checks made with your key, so `--resume` and `--rerun` go on the way the run started. For a URL that `results.csv` masks, such as one with a key in its query, it keeps the URL as given. |
 | `sites/row-NNNN.txt` and `.json` | The site's text report, and its JSON report with `row` and `label`. NNNN is the row number. |
 | `sites/row-NNNN.files.json` | Every file read, as it was read: `url` (the final URL), `requested`, `redirects` (each hop's `url`, `status` and `access_control_allow_origin`), `status`, `error`, `content_type`, `access_control_allow_origin`, `x_vercel_error`, `second_client` and `text`. |

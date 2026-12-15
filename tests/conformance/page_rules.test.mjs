@@ -723,6 +723,21 @@ class TestPageRules {
   }
 
   /**
+   * A tool matches an action name only after a known prefix is dropped, so a read tool
+   * such as get_order never counts as an action marked "order".
+   */
+  static async testNameMatches() {
+    assert.equal(PageRules.nameMatches("website_place_booking", "place booking"), true);
+    assert.equal(PageRules.nameMatches("action:place-booking", "place_booking"), true);
+    assert.equal(PageRules.nameMatches("place_booking", "website_place_booking"), true);
+    assert.equal(PageRules.nameMatches("get_order", "order"), false);
+    assert.equal(PageRules.nameMatches("website_get_order", "order"), false);
+    assert.equal(PageRules.nameMatches("preview_checkout", "checkout"), false);
+    assert.equal(PageRules.nameMatches("website_checkout", "checkout"), true);
+    assert.equal(PageRules.nameMatches("website_checkout", ""), false);
+  }
+
+  /**
    * A turn A whose message never went out fails with the box or start button named,
    * not with nothingRan.
    */
@@ -2121,7 +2136,8 @@ class TestPageRules {
   }
 
   /**
-   * A capability an agent lists in the files that was never offered warns.
+   * A site action an agent lists in the files that was never offered gets an INFO, since
+   * it may be offered only to partner sites through the action bridge.
    */
   static async testNotOffered() {
     const offered = [EvidenceSamples.offered("website_get_menu", "capability", null)];
@@ -2138,7 +2154,7 @@ class TestPageRules {
       questions: [],
     });
     const verdict = TestPageRules.judge(visit, null);
-    TestPageRules.expectKey(verdict, "page.grounded", "warn", "notOffered", {
+    TestPageRules.expectKey(verdict, "page.grounded", "info", "notOfferedAction", {
       agent: "shop_assistant",
       ref: "website_place_order",
     });
@@ -3280,6 +3296,18 @@ class TestPageRules {
       ["The user declined to contact partner.example. Continue without it.", "cancelled"],
       ["Customer declined; nothing was submitted.", "cancelled"],
       ["Order 42 is on its way.", "other"],
+      // Shapes a careful action uses to reject the check's placeholder values.
+      ['{"success":false,"message":"cart is empty"}', "error"],
+      ['{"result":{"success":false}}', "error"],
+      ['{"status":400}', "error"],
+      ['{"statusCode":422}', "error"],
+      ['{"status":200,"id":7}', "other"],
+      ['{"errors":[{"field":"date"}]}', "error"],
+      ['{"errors":[],"id":7}', "other"],
+      ["Validation failed: date is required", "error"],
+      ["Could not place the order: cart is empty.", "error"],
+      ["Unable to book: no rooms left.", "error"],
+      ["Invalidated the old quote, then booked room 4.", "other"],
       ["", "other"],
       [null, "other"],
     ];
@@ -3705,3 +3733,4 @@ test("participant texts cite spec sections and put no article before a placehold
 test("a plain http request the proxy closed is refused by its host and port, and a CORS failure is not", TestPageRules.testProxyClosedHttpRequest);
 test("a preflight refused as a private address fails page.runs naming it, never DOWN", TestPageRules.testPrivatePreflightFails);
 test("a request skipped for input fetched by URL gets an INFO naming the kinds", TestPageRules.testCostSkippedRemoteInput);
+test("a tool matches an action name only after a known prefix", TestPageRules.testNameMatches);

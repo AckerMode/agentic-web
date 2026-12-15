@@ -556,8 +556,11 @@ class TestReport {
     const url = TestReport.criterion("site.url");
     const router = TestReport.criterion("manifest.router");
     const json = report.toJson();
+    assert.match(json.checked_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
     assert.deepEqual(json, {
       url: "https://site.example/harbor",
+      check_version: Criteria.VERSION,
+      checked_at: report.checkedAt,
       result: "FAIL",
       retry: true,
       summary: "Result: FAIL. Nothing failed in the files, but the page check that settles M4 manifest.router didn't run (this run checked only the files).",

@@ -4,6 +4,7 @@
 // on 127.0.0.1. Nothing reaches the internet and no model is called.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AddressGuard } from "../../conformance/address_guard.mjs";
 import { NetworkRules } from "../../conformance/network_rules.mjs";
 import { PublicFetch } from "../../conformance/public_fetch.mjs";
 import { SiteCheck } from "../../conformance/site_check.mjs";
@@ -922,12 +923,12 @@ class TestSiteCheck {
     const manifest = await TestSiteCheck.check("https://moved.example/harbor", routes);
     assert.equal(manifest.result(), "FAIL", TestSiteCheck.text(manifest));
     assert.equal(manifest.statusOf("network.cors"), "pass");
-    assert.equal(manifest.findingsOf("manifest.cors")[0].message, `agent-manifest.json at ${StubWeb.SITE}/agent-manifest.json is reached through a redirect from https://moved.example/agent-manifest.json (301) that sends no Access-Control-Allow-Origin header, so a browser on another site cannot read it. Send Access-Control-Allow-Origin: * with the redirect as well. Every agent site needs it, even one that only calls others (§3.3).`);
+    assert.equal(manifest.findingsOf("manifest.cors")[0].message, `agent-manifest.json at ${StubWeb.SITE}/agent-manifest.json is reached through a redirect from https://moved.example/agent-manifest.json (301) that sends no Access-Control-Allow-Origin header, so a browser on another site cannot read it. Send Access-Control-Allow-Origin: * with the redirect as well, or, if your host can't, use the address it leads to, ${StubWeb.SITE}/agent-manifest.json, in your submission and your manifest. Every agent site needs it, even one that only calls others (§3.3).`);
     routes["https://moved.example/agent-manifest.json"] = StubWeb.redirect(`${StubWeb.SITE}/agent-manifest.json`, 301);
     routes["https://moved.example/harbor.network.json"] = StubWeb.redirectWithoutCors(`${StubWeb.SITE}/harbor.network.json`, 308);
     const network = await TestSiteCheck.check("https://moved.example/harbor", routes);
     assert.equal(network.statusOf("manifest.cors"), "pass", TestSiteCheck.text(network));
-    assert.equal(network.findingsOf("network.cors")[0].message, `The network file at ${StubWeb.SITE}/harbor.network.json is reached through a redirect from https://moved.example/harbor.network.json (308) that sends no Access-Control-Allow-Origin header, so a browser on another site cannot read it. Send Access-Control-Allow-Origin: * with the redirect as well. Every agent site needs it, even one that only calls others (§3.3).`);
+    assert.equal(network.findingsOf("network.cors")[0].message, `The network file at ${StubWeb.SITE}/harbor.network.json is reached through a redirect from https://moved.example/harbor.network.json (308) that sends no Access-Control-Allow-Origin header, so a browser on another site cannot read it. Send Access-Control-Allow-Origin: * with the redirect as well, or, if your host can't, use the address it leads to, ${StubWeb.SITE}/harbor.network.json, in your submission and your manifest. Every agent site needs it, even one that only calls others (§3.3).`);
   }
 
   /**
@@ -979,6 +980,13 @@ class TestSiteCheck {
     assert.ok(text.includes("calls \"pier_desk\" (./peers/pier_desk/pier_desk), which is not a full URL."), text);
     assert.ok(text.includes("Lists site actions by name: website_find_moorings, book_slip."), text);
     assert.ok(text.includes("link_slots"), text);
+    // Without a CORS header, the site's own page still reads links.json, so its names count.
+    routes[`${StubWeb.SITE}/links.json`] = StubWeb.json(JSON.parse(routes[`${StubWeb.SITE}/links.json`].body), false);
+    const closed = await TestSiteCheck.check(`${StubWeb.SITE}/harbor`, routes);
+    assert.equal(closed.result(), "PASS", TestSiteCheck.text(closed));
+    assert.equal(closed.statusOf("network.references"), "pass");
+    assert.equal(closed.statusOf("links.read"), "warn");
+    assert.ok(closed.findingsOf("links.read")[0].message.endsWith("Partner sites can't read it, but this site's own page can, so the check still uses its links."), TestSiteCheck.text(closed));
   }
 
   /**
@@ -1232,6 +1240,83 @@ class TestSiteCheck {
     assert.equal(report.statusOf("files.secrets"), "fail", text);
     assert.equal(report.findingsOf("files.secrets")[0].message, `${StubWeb.SITE}/agent-manifest.json holds what looks like a Bearer token (${token.slice(0, 8)}…). Anyone can read and use it: revoke it, then remove it.`);
     assert.ok(!text.includes(token), text);
+  }
+
+  /**
+   * Stand in for dns.promises.lookup: every name resolves to one public address, so no
+   * test looks a name up on the network.
+   *
+   * :param host: The name.
+   * :param options: The lookup's options.
+   * :return: The addresses.
+   */
+  static async publicLookup(host, options) {
+    return [
+      {
+        address: "93.184.215.14",
+        family: 4,
+      },
+    ];
+  }
+
+  /**
+   * With the command line's AddressGuard, an address on the runner's computer or network
+   * is never requested: the site FAILs site.url with a message that says so, never DOWN,
+   * also when a public address redirects there.
+   */
+  static async testRefusedAddress() {
+    const guard = new AddressGuard(TestSiteCheck.publicLookup, {});
+    const routes = StubWeb.site(StubWeb.manifest(), StubWeb.network());
+    const web = new StubWeb(routes);
+    const inside = await new SiteCheck("https://10.0.0.5/harbor", {
+      fetch: guard.wrap(web.fetch, false),
+    }).run();
+    assert.equal(inside.result(), "FAIL", TestSiteCheck.text(inside));
+    assert.ok(inside.findingsOf("site.url")[0].message.startsWith("The address of https://10.0.0.5/"), TestSiteCheck.text(inside));
+    assert.ok(inside.findingsOf("site.url")[0].message.includes("is on the runner's own computer or network, so the check did not request it."), TestSiteCheck.text(inside));
+    for (const request of web.requests) {
+      assert.ok(!String(request.url).includes("10.0.0.5"), String(request.url));
+    }
+    routes[`${StubWeb.SITE}/agent-manifest.json`] = StubWeb.redirect("https://169.254.169.254/agent-manifest.json", 302);
+    const moved = await new SiteCheck(`${StubWeb.SITE}/harbor`, {
+      fetch: guard.wrap(new StubWeb(routes).fetch, false),
+    }).run();
+    assert.equal(moved.result(), "FAIL", TestSiteCheck.text(moved));
+    assert.ok(moved.findingsOf("site.url")[0].message.includes("redirects to https://169.254.169.254/agent-manifest.json, whose address is on the runner's own computer or network"), TestSiteCheck.text(moved));
+  }
+
+  /**
+   * A last segment is a file only when it has a file ending. A folder with a dot in its
+   * name, such as "v1.2", is tried as a network name and then as the site's folder.
+   */
+  static async testDottedFolder() {
+    assert.deepEqual(SiteCheck.candidates(new URL("https://host.example/v1.2")), [
+      {
+        base: "https://host.example",
+        network: "v1.2",
+      },
+      {
+        base: "https://host.example/v1.2",
+        network: null,
+      },
+    ]);
+    assert.deepEqual(SiteCheck.candidates(new URL("https://host.example/site/index.HTML")), [
+      {
+        base: "https://host.example/site",
+        network: null,
+      },
+    ]);
+    assert.equal(SiteCheck.isFileName("agent-manifest.json"), true);
+    assert.equal(SiteCheck.isFileName("my.site"), false);
+    const routes = StubWeb.site(StubWeb.manifest(), StubWeb.network());
+    const moved = {};
+    for (const key of Object.keys(routes)) {
+      moved[key.replace(StubWeb.SITE, `${StubWeb.SITE}/my.site`)] = routes[key];
+    }
+    const report = await new SiteCheck(`${StubWeb.SITE}/my.site`, {
+      fetch: new StubWeb(moved).fetch,
+    }).run();
+    assert.equal(report.statusOf("site.url"), "pass", report.lines().join("\n"));
   }
 
   /**
@@ -1537,21 +1622,18 @@ class TestSiteCheck {
   }
 
   /**
-   * An error while checking one network is a network.parse FAIL that names the error,
-   * and the check still gives a whole report.
+   * An error while checking a network is the check's own, so it never fails the site: the
+   * check stops with an error that names the file and says it is a problem in the check.
    */
-  static async testNetworkErrorIsReported() {
+  static async testNetworkErrorStopsTheCheck() {
     const original = NetworkRules.prototype.checkGrounded;
     NetworkRules.prototype.checkGrounded = TestSiteCheck.brokenRule;
     try {
-      const report = await TestSiteCheck.check(`${StubWeb.SITE}/harbor`, StubWeb.site(StubWeb.manifest(), StubWeb.network()));
-      const text = TestSiteCheck.text(report);
-      assert.equal(report.result(), "FAIL", text);
-      assert.equal(report.statusOf("network.parse"), "fail", text);
-      const findings = report.findingsOf("network.parse");
-      assert.equal(findings[findings.length - 1].message, `The check stopped on the network file at ${StubWeb.SITE}/harbor.network.json with an error: Stand-in rule failure.`);
-      assert.equal(report.statusOf("network.references"), "pass", text);
-      assert.equal(report.statusOf("files.secrets"), "pass", text);
+      const check = TestSiteCheck.check(`${StubWeb.SITE}/harbor`, StubWeb.site(StubWeb.manifest(), StubWeb.network()));
+      await assert.rejects(check, {
+        code: SiteCheck.CHECK_ERROR,
+        message: `The check stopped on the network file at ${StubWeb.SITE}/harbor.network.json with an error: Stand-in rule failure. This is a problem in the check, not in the site. Run the check again, and report it if it happens again.`,
+      });
     } finally {
       NetworkRules.prototype.checkGrounded = original;
     }
@@ -2379,6 +2461,8 @@ test("in a HOCON file, only a Firebase config's own key warns", TestSiteCheck.te
 test("keys in URLs are masked in the reports", TestSiteCheck.testKeysInUrlsAreMasked);
 test("a Bearer token fails and is masked", TestSiteCheck.testBearerToken);
 test("deeply nested files give a report", TestSiteCheck.testDeepFiles);
+test("a folder with a dot in its name is read as a folder", TestSiteCheck.testDottedFolder);
+test("an address on the runner's network is never requested and FAILs, never DOWN", TestSiteCheck.testRefusedAddress);
 test("a host's page copies are not scanned for keys", TestSiteCheck.testPageCopiesAreNotScanned);
 test("files that cannot be read say why", TestSiteCheck.testUnreadableFiles);
 test("a network file that is not served fails with a settled failure, else is DOWN", TestSiteCheck.testNetworkFileNotServed);
@@ -2392,7 +2476,7 @@ test("a site that runs out of time is DOWN", TestSiteCheck.testSiteTimeLimit);
 test("running out of time on links.json is a links.read finding", TestSiteCheck.testOutOfTimeOnLinks);
 test("running out of time keeps an unserved links.json's names open", TestSiteCheck.testOutOfTimeKeepsLinksOpen);
 test("a hocon path from the root gets a hint when it answers 404", TestSiteCheck.testRootPathHocon);
-test("an error in one network is a network.parse FAIL", TestSiteCheck.testNetworkErrorIsReported);
+test("an error while checking a network stops the check instead of failing the site", TestSiteCheck.testNetworkErrorStopsTheCheck);
 test("a network file the HOCON parser does not finish on fails network.parse", TestSiteCheck.testParserLimits);
 test("a mistyped manifest with a Firebase key is scanned without the HOCON parser", TestSiteCheck.testMistypedManifestWithAKey);
 test("a page that moved and is not served does not make the site DOWN", TestSiteCheck.testMovedPageNotServed);
