@@ -407,7 +407,9 @@ check by both, such as `M2 manifest.cors`, while the JSON and a batch's CSV use 
 The code's letter is the check's area: S for the site, M the manifest, L `links.json`,
 N the network file, F the files, R the reference runtime and P the page. The number is
 its place in that area. A new check takes the next number in its area, and a code is
-never reused. Each row has its own link, such as [M2](#m2).
+never reused. Each row has its own link, such as [M2](#m2), and
+[The spec behind each check](#the-spec-behind-each-check) quotes the spec sentences each
+one tests.
 
 | Code | Check | What passes |
 | --- | --- | --- |
@@ -423,22 +425,46 @@ never reused. Each row has its own link, such as [M2](#m2).
 | <a id="n2"></a>N2 | `network.cors` | A browser on another site can read the network file, as for `manifest.cors` (§3.2, §3.3). |
 | <a id="n3"></a>N3 | `network.parse` | The file is a JSON or HOCON object (§2, §3.3). Text that is not JSON goes to the reference runtime's HOCON parser, in its own process. A file that parser cannot finish within 10 seconds or 256 MB of memory FAILs, since a visitor's browser would stall on it too. A file nested deeper than 64 levels gets a WARN, since the substitution and local-path check reads no deeper. An error in the check itself while it checks a network, such as a parser process that can't start, never fails the site: the check stops with `Check failed` and exit code 2, and a batch makes the row ERROR and checks it again. |
 | <a id="n4"></a>N4 | `network.data_only` | No value is an unresolved substitution such as `${MODEL}`, and no tool name or MCP descriptor `url` holds one (§2, §2.2). A path on the publisher's computer, such as `/Users/...`, `/home/...`, `C:\...` or `file://...`, is a WARN. |
-| <a id="n5"></a>N5 | `network.agents` | `tools` lists one or more agent objects, each with a unique `name`, and their own `tools`, if any, are lists (§2.1). The PASS names the agents apart from the coded tools (with a `class`) and toolbox tools (with a `toolbox`), which are tools, not agents. A network of tools only FAILs, since a network is one or more agents (§1.2). One agent gets an INFO (§6), whatever tools it has. An agent or coded tool with no function description gets a WARN (§2.1). neuro-san reads it from `function.description`, or from a top-level `description` when `function` is missing or has no `description` and the agent has no top-level `parameters` (§2). A toolbox tool gets its description from the toolbox. Agents and tools that the front agent never reaches, through the `tools` or `args.tools` of any agent or tool, as neuro-san follows them, are named in one WARN, since a run that starts there never runs them. The WARN adds that the reference runtime runs the network without them. When the reference runtime starts at another agent, the WARN says that instead (see `runtime.reference`). The network still runs, and a cycle is fine. A network whose agent count times its tool-reference count is over 10 million FAILs and is not checked further, as one of [the check's own limits](#the-checks-own-limits), since the reference runtime's network code slows down past that. |
+| <a id="n5"></a>N5 | `network.agents` | `tools` lists one or more agent objects, each with a unique `name` (§2.1). A network of tools only FAILs, and one agent gets an INFO. See [Agents](#agents). |
 | <a id="n6"></a>N6 | `network.front_agent` | The manifest's `front_man` is an agent in the network (§1.2, §3.1, §3.3), not a coded or toolbox tool, which neuro-san refuses as front man (§2). |
 | <a id="n7"></a>N7 | `network.model` | At least one agent has `instructions` (§2.1, §6). neuro-san needs them on every agent that uses a model, and it runs the front agent on one (§2). A tool's instructions do not count, since a tool never runs on a model. |
 | <a id="n8"></a>N8 | `network.references` | Every tool an agent lists can be found. See [Agents' tools](#agents-tools) (§2.1, §3.1). |
 | <a id="n9"></a>N9 | `network.peers` | Partner URLs use https and end in a network name. A problem is only a WARN. See [Agents' tools](#agents-tools) (§3.2). |
 | <a id="n10"></a>N10 | `network.grounded` | The agents can use a grounded capability. See [Grounded capability](#grounded-capability) (§6). |
-| <a id="n11"></a>N11 | `network.private_context` | Every `sly_data` rule in an agent's `allow.to_downstream`, `allow.to_upstream` and `allow.from_downstream` names its fields (§2.1, §3.2, §5), in one of neuro-san's forms (§2): a list of field names (null items are skipped), a dict that maps each field name to true, false or a new name, or `false`, which passes none. A plain `allow.sly_data` rule counts as `to_downstream`, as neuro-san reads it, unless `allow.to_downstream` has its own `sly_data` key, even a null one. `true` FAILs, since it passes every field. `"*"` in a list or as a dict key FAILs, since it names no field: neuro-san reads it as a field called `*`, not as every field. Any other value FAILs too, such as a string or a number, a list item that is neither a string nor null, or a dict value that is not true, false or a string. The PASS names only the fields that pass, such as `user_id as customer_id` for a renamed one. |
+| <a id="n11"></a>N11 | `network.private_context` | Every `sly_data` allow rule names the fields it passes (§2.1, §3.2, §5). `true` and `"*"` FAIL, since they name no field. See [Private context](#private-context). |
 | <a id="n12"></a>N12 | `network.coded_tools` | Coded tools (entries with a `class`) come with the manifest's `coded_tools.bundle` (§2.2, §5). Only a WARN. |
 | <a id="f1"></a>F1 | `files.secrets` | No API key in the agent files read. See [API keys](#api-keys) (§4). |
 | <a id="r1"></a>R1 | `runtime.reference` | Not a spec rule, so it never fails a site. See [The reference runtime](#the-reference-runtime). |
-| <a id="p1"></a>P1 | `page.runs` | A model request carries the instructions of an agent of a published network, goes to a router off the visitor's computer, and the page uses the check's answer: it runs the tool the check asked for, or shows the check's final text (§3, §6). A tool call shows it ran when its result comes back, when it asks the visitor, or when the check stops its MCP call or a request of the action's own; another origin's request caught while it runs, such as an analytics post, doesn't count. A call the check makes in an agent's last step, such as with `max_steps` 1, counts too, since the runtime runs it and then shows no text. A chat that runs on the site's own server, with no model request carrying the network leaving the browser, FAILs (§3). So does a page the check can't use as a visitor would, such as one with no message box or start button, or one behind a sign-in wall. See [The page check](how_it_works.md#the-page-check). |
+| <a id="p1"></a>P1 | `page.runs` | The page sends a model request with a published agent's instructions to a router, and uses the check's answer (§3, §6). A chat that runs on the site's own server FAILs, and so does a page the check can't use. See [The page runs the network](#the-page-runs-the-network). |
 | <a id="p2"></a>P2 | `page.model` | A real model accepts the page's one real request, or the site's own router answers it (§3, §6). With no key set, the check skips the request with an INFO. A problem on your side, such as a refused key, never fails a site. See [The real request](how_it_works.md#the-real-request). |
 | <a id="p3"></a>P3 | `page.grounded` | An agent calls a capability the page offers it and gets anything but a refusal to run it (§6). A request the check stopped counts only when it is the action's own. A call still running when the turn ends counts, with an INFO, unless the page dropped it. A CRUSE proposal or a partner tool on offer counts too, with a WARN. A site action an agent lists in the files that the page never offers gets an INFO, since it may be offered only to partner sites through the action bridge; a coded or toolbox tool the page never offers gets a WARN. It is checked only when `page.runs` passes. See [Grounded capability](#grounded-capability). |
-| <a id="p4"></a>P4 | `page.asks` | Each action marked irreversible that the check calls asks the visitor first, and nothing runs after the check says no (§3.1). With no question first, it FAILs when the action sends a write of its own or returns a result that isn't an error, a refusal or a cancel. An error, refusal or cancel, or no result within 15 seconds, with nothing sent, gives an INFO. An error is a result such as `{"ok": false}`, `{"success": false}`, a `status` of 400 or more, a non-empty `errors` list, or text that starts with Error, Failed, Invalid, Could not, Cannot or Unable to, as when an action rejects the check's placeholder values, and a request of the action's own that the check stopped, such as a GET, adds a WARN. An action is marked irreversible only by an explicit field: `effect: "irreversible"` or `irreversible: true` on a manifest action, a grouped map such as `actions.effects`, an effect in the tool definitions the page sends, or the reference runtime's lists. A name such as `place_order` alone only warns. With no action marked irreversible, it gives an INFO. |
+| <a id="p4"></a>P4 | `page.asks` | Each action marked irreversible asks the visitor before it runs, and nothing runs after the check says no (§3.1). An error before any question, with nothing sent, gets an INFO. See [Asking first](#asking-first). |
 | <a id="p5"></a>P5 | `page.partner` | The page asks before it contacts a partner, and contacts none after the check says no (§3.2, §4). It only warns. |
 | <a id="p6"></a>P6 | `page.key` | The check's fake key goes only to the model router, and the page sends no provider a key written in its own scripts or HTML (§4). The fake key at any other origin FAILs, and so does such a key, as [API keys](#api-keys) says. The fake key in a URL, a prompt or a tool argument on the router's own requests only warns, and so does a Firebase web key. |
+
+### Agents
+
+`network.agents` reads the network's `tools` list (§2.1). Each agent object needs a
+unique `name`, and its own `tools`, if any, must be a list. The PASS names the agents
+apart from the coded tools (with a `class`) and toolbox tools (with a `toolbox`), which
+are tools, not agents. A network of tools only FAILs, since a network is one or more
+agents (§1.2). One agent gets an INFO (§6), whatever tools it has.
+
+An agent or coded tool with no function description gets a WARN (§2.1). neuro-san reads
+it from `function.description`, or from a top-level `description` when `function` is
+missing or has no `description` and the agent has no top-level `parameters` (§2). A
+toolbox tool gets its description from the toolbox.
+
+Agents and tools that the front agent never reaches, through the `tools` or `args.tools`
+of any agent or tool, as neuro-san follows them, are named in one WARN, since a run that
+starts there never runs them. The WARN adds that the reference runtime runs the network
+without them. When the reference runtime starts at another agent, the WARN says that
+instead (see `runtime.reference`). The network still runs, and a cycle is fine.
+
+A network whose agent count times its tool-reference count is over 10 million FAILs and
+is not checked further, as one of [the check's own limits](#the-checks-own-limits), since
+the reference runtime's network code slows down past that. So does a network whose tool
+references times `link_slots` is over 10 million.
 
 ### Agents' tools
 
@@ -539,6 +565,25 @@ as a string in `actions.agentTools`. Other actions the page registers reach an a
 only as proposals the visitor reviews, and only with CRUSE: the network file sets
 `cruse`, or the agent's instructions hold `GENERATIVE UI (CRUSE)`.
 
+### Private context
+
+`network.private_context` reads every `sly_data` rule in an agent's
+`allow.to_downstream`, `allow.to_upstream` and `allow.from_downstream` (§2.1, §3.2, §5).
+Each rule must name its fields, in one of neuro-san's forms (§2):
+
+- a list of field names, where null items are skipped;
+- a dict that maps each field name to true, false or a new name;
+- `false`, which passes none.
+
+A plain `allow.sly_data` rule counts as `to_downstream`, as neuro-san reads it, unless
+`allow.to_downstream` has its own `sly_data` key, even a null one.
+
+`true` FAILs, since it passes every field. `"*"` in a list or as a dict key FAILs, since
+it names no field: neuro-san reads it as a field called `*`, not as every field. Any
+other value FAILs too, such as a string or a number, a list item that is neither a string
+nor null, or a dict value that is not true, false or a string. The PASS names only the
+fields that pass, such as `user_id as customer_id` for a renamed one.
+
 ### The router
 
 `manifest.router` checks that a path runs the network on a model: the default router, or
@@ -631,6 +676,83 @@ agent", an INFO next to a WARN. It WARNs when:
 | It would give agents no tool for an action | The manifest offers the action only in lists other than `actions.agentTools`, or gives it there as an object. |
 | Its peer policy would refuse an MCP server an agent lists | `allowed_peers` does not list the server's origin, an open `peer_policy` denies it, or the server is a path, not a full URL. The agent then fails when it runs. The reference runtime doesn't contact a server that only a coded or toolbox tool lists. |
 | A URL changes the network name, as it does for a space, "/", "?", "#" or a non-ASCII letter | Sites carry their own copies of the runtime, and a partner whose runtime compares the name as it appears in the URL cannot reach the network. Use only ASCII letters, digits, "-", "_" and "." in network names. |
+
+### The page runs the network
+
+`page.runs` passes when a model request carries the instructions of an agent of a
+published network, goes to a router off the visitor's computer, and the page uses the
+check's answer: it runs the tool the check asked for, or shows the check's final text
+(§3, §6).
+
+A tool call shows it ran when its result comes back, when it asks the visitor, or when
+the check stops its MCP call or a request of the action's own. Another origin's request
+caught while it runs, such as an analytics post, doesn't count. A call the check makes in
+an agent's last step, such as with `max_steps` 1, counts too, since the runtime runs it
+and then shows no text.
+
+A chat that runs on the site's own server, with no model request carrying the network
+leaving the browser, FAILs (§3). So does a page the check can't use as a visitor would,
+such as one with no message box or start button, or one behind a sign-in wall. A page
+with its own chat design can add `data-agent-check` marks, as
+[How the check finds the chat](how_it_works.md#how-the-check-finds-the-chat) says. See
+also [The page check](how_it_works.md#the-page-check).
+
+### Asking first
+
+`page.asks` checks each action marked irreversible that the check calls. The action must
+ask the visitor first, and nothing may run after the check says no (§3.1).
+
+With no question first, it FAILs when the action sends a write of its own or returns a
+result that isn't an error, a refusal or a cancel. An error, refusal or cancel, or no
+result within 15 seconds, with nothing sent, gives an INFO. An error is a result such as
+`{"ok": false}`, `{"success": false}`, a `status` of 400 or more, a non-empty `errors`
+list, or text that starts with Error, Failed, Invalid, Could not, Cannot or Unable to, as
+when an action rejects the check's placeholder values. When the check stopped a request
+of the action's own first, such as a GET, a WARN is added.
+
+An action is marked irreversible only by an explicit field: `effect: "irreversible"` or
+`irreversible: true` on a manifest action, a grouped map such as `actions.effects`, an
+effect in the tool definitions the page sends, or the reference runtime's lists. A name
+such as `place_order` alone only warns. With no action marked irreversible, it gives an
+INFO.
+
+## The spec behind each check
+
+Each check tests the spec sentences in its row. Each quote is word for word, and its
+link goes to its section of the [spec](../docs/worldwide_agentic_web_mvp_spec.md), so you
+can go from a FAIL to the rule it comes from. A check marked `relaxed` reads its sentences
+less strictly, as [How Stage 1 reads the spec](#how-stage-1-reads-the-spec) says.
+
+| Code | Check | What the spec says |
+| --- | --- | --- |
+| [S1](#s1) | `site.url` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "the runtime treats the preceding path as the site base and retrieves `agent-manifest.json` from that base." |
+| [S2](#s2) | `site.https` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "HTTPS is required except during local development." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files): "Production deployments MUST use HTTPS; loopback HTTP is acceptable for local development." |
+| [M1](#m1) | `manifest.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "Public GET from the derived site base" |
+| [M2](#m2) | `manifest.cors` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "Cross-origin artifacts MUST be published with appropriate CORS headers." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "CORS enabled for callers" |
+| [M3](#m3) | `manifest.networks` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "One or more networks with name, front_man, and hocon" |
+| [M4](#m4) | `manifest.router` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "top-site LLM router metadata". [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference): "A site MAY publish a default router and model, including a fixed endpoint operated or funded by the publisher. It MAY also offer Bring Your Own Key (BYOK)" |
+| [M5](#m5) | `manifest.peer_policy` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "top-site LLM router metadata; peer policy" |
+| [L1](#l1) | `links.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for links.json: "Public GET; browser-local user overrides are stored separately by the caller origin" |
+| [N1](#n1) | `network.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for the network definition: "HTTP(S) location declared by the manifest; public GET access." |
+| [N2](#n2) | `network.cors` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for the network definition: "When retrieved from another origin, the publisher MUST permit browser access using standard cross-origin controls." |
+| [N3](#n3) | `network.parse` | [§2](../docs/worldwide_agentic_web_mvp_spec.md#2-tenet-one-common-multi-agent-representation): "Because JSON is a valid HOCON serialization, a site MAY publish an equivalent, fully resolved JSON document for browser loading." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files): "Resolved document conforming to the Neuro SAN agent-network schema, serialized as JSON for browser loading" |
+| [N4](#n4) | `network.data_only` | [§2](../docs/worldwide_agentic_web_mvp_spec.md#2-tenet-one-common-multi-agent-representation): "MUST NOT depend on local includes, environment substitutions, or publisher-only file paths". [§2.2](../docs/worldwide_agentic_web_mvp_spec.md#22-portable-data-profile): "The minimum interoperable network definition MUST be declarative data." |
+| [N5](#n5) | `network.agents` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "Each agent has a unique name within the scope of a single agent network hocon description". [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Publish a two-agent HOCON network and a manifest from an ordinary HTTPS web host." |
+| [N6](#n6) | `network.front_agent` | [§1.2](../docs/worldwide_agentic_web_mvp_spec.md#12-terms), front agent: "The public entry point for an agent network." [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "Reject malformed networks, duplicate or missing agent references, an invalid front agent" |
+| [N7](#n7) | `network.model` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "instructions when it uses an LLM". [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model" |
+| [N8](#n8) | `network.references` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "a list of agents or tools it may call". [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "Reject malformed networks, duplicate or missing agent references" |
+| [N9](#n9) | `network.peers` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "A peer network is identified by an HTTP or HTTPS URL whose final path component is its published network name." |
+| [N10](#n10) | `network.grounded` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Call an internal agent and at least one grounded capability through MCP or a registered local site action." |
+| [N11](#n11) | `network.private_context` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "A network MUST explicitly name fields that may pass downstream or upstream." [§5](../docs/worldwide_agentic_web_mvp_spec.md#5-cross-cutting-security-and-privacy-requirements): "Only explicitly named fields MAY be forwarded under an applicable allow rule." |
+| [N12](#n12) | `network.coded_tools` | [§2.2](../docs/worldwide_agentic_web_mvp_spec.md#22-portable-data-profile): "A coded-tool bundle MAY be included when required by an agent network's functionality". [§5](../docs/worldwide_agentic_web_mvp_spec.md#5-cross-cutting-security-and-privacy-requirements): "the runtime MUST NOT execute undeclared peer code." |
+| [F1](#f1) | `files.secrets` | [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference), of the visitor's key: "A conforming runtime MUST NOT place it in URLs, manifests, agent network specification, prompts, action arguments, traces, analytics, or peer-site requests." |
+| [R1](#r1) | `runtime.reference` | Not a spec rule. |
+| [P1](#p1) | `page.runs` | [§3](../docs/worldwide_agentic_web_mvp_spec.md#3-tenet-two-browser-execution-and-site-composition): "A conforming runtime MUST be usable from a normal web page and MUST execute the published graph in JavaScript." [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model" |
+| [P2](#p2) | `page.model` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model; if BYOK is offered, also demonstrate the user-selected path." |
+| [P3](#p3) | `page.grounded` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Call an internal agent and at least one grounded capability through MCP or a registered local site action." |
+| [P4](#p4) | `page.asks` | [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "The runtime MUST validate arguments and show the user the destination and arguments before a write or irreversible operation." |
+| [P5](#p5) | `page.partner` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "it MUST identify the external origin and purpose of the contact and obtain the user's approval before each contact." |
+| [P6](#p6) | `page.key` | [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference): "When BYOK is active, the key remains in the caller's browser and is attached only to model requests sent to the selected router." |
 
 ## How Stage 1 reads the spec
 

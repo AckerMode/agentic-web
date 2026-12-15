@@ -28,6 +28,16 @@ class TestCriteria {
   static README = new URL("../../conformance/README.md", import.meta.url);
 
   /**
+   * The spec the README quotes.
+   */
+  static SPEC = new URL("../../docs/worldwide_agentic_web_mvp_spec.md", import.meta.url);
+
+  /**
+   * The heading of the README's table of spec sentences.
+   */
+  static SPEC_HEADING = "## The spec behind each check";
+
+  /**
    * Each code is its area's letter and the check's place in that area, counting from 1.
    */
   static async testCodes() {
@@ -76,8 +86,50 @@ class TestCriteria {
     }
     assert.deepEqual(listed, expected);
   }
+
+  /**
+   * Make text comparable across line breaks, curly apostrophes and bold marks.
+   *
+   * :param text: Markdown text.
+   * :return: The text with whitespace runs as one space, ’ as ' and no "**".
+   */
+  static plain(text) {
+    return text.replace(/’/g, "'").replace(/\*\*/g, "").replace(/\s+/g, " ");
+  }
+
+  /**
+   * The README's spec table lists every check once, in report order, and each quote in it
+   * appears word for word in the spec.
+   */
+  static async testSpecTable() {
+    const text = readFileSync(TestCriteria.README, "utf8");
+    const start = text.indexOf(`\n${TestCriteria.SPEC_HEADING}\n`);
+    assert.ok(start >= 0, "the README has no spec table");
+    const end = text.indexOf("\n## ", start + 1);
+    const section = text.slice(start, end < 0 ? text.length : end);
+    const spec = TestCriteria.plain(readFileSync(TestCriteria.SPEC, "utf8"));
+    const row = /^\| \[([A-Z]\d+)\]\(#([a-z]\d+)\) \| `([a-z_.]+)` \| (.*) \|$/gm;
+    const quote = /"([^"]+)"/g;
+    const listed = [];
+    let quotes = 0;
+    for (const match of section.matchAll(row)) {
+      assert.equal(match[2], match[1].toLowerCase(), `the link of ${match[1]}`);
+      listed.push(`${match[1]} ${match[3]}`);
+      for (const found of match[4].matchAll(quote)) {
+        assert.ok(spec.includes(TestCriteria.plain(found[1])), `${match[1]} quotes text the spec doesn't have: ${found[1]}`);
+        quotes += 1;
+      }
+    }
+    const expected = [];
+    for (const check of Criteria.CHECKS) {
+      expected.push(`${check.code} ${check.id}`);
+    }
+    assert.deepEqual(listed, expected);
+    assert.ok(quotes >= expected.length, `only ${quotes} quotes`);
+  }
 }
 
 test("each check's code is its area letter and its place in that area", TestCriteria.testCodes);
 test("a check is found by its id or its code, and labeled by both", TestCriteria.testFindAndLabel);
 test("the README lists every check by its code and id", TestCriteria.testReadmeTable);
+test("the README quotes the spec sentences each check tests, word for word", TestCriteria.testSpecTable);
