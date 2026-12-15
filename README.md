@@ -289,7 +289,7 @@ that one request, and a PASS says so.
 The check also opens your page in Chrome and uses it as a visitor would: it must run your
 network on a model, your agents must call a grounded capability, it must ask the visitor
 before an irreversible action, and it must send the visitor's key only to the model
-router. See [The page check](conformance/README.md#the-page-check).
+router. See [The page check](conformance/how_it_works.md#the-page-check).
 
 ### Test while you build
 
