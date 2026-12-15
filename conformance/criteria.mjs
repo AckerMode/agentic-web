@@ -28,6 +28,12 @@ export class Criteria {
   static PAGE_PREFIX = "page.";
 
   /**
+   * The README that quotes the spec sentences behind each check, on the main branch.
+   * Each check's row in its table has the anchor "spec-" and the check's code.
+   */
+  static RULES_URL = "https://github.com/cognizant-ai-labs/agentic-web/blob/main/conformance/README.md";
+
+  /**
    * The checks, in the order the report prints them.
    */
   static CHECKS = [
@@ -272,6 +278,21 @@ export class Criteria {
       named.push(Criteria.label(id));
     }
     return named.join(", ");
+  }
+
+  /**
+   * Link to the spec sentences a check tests: its row in the README's spec table.
+   *
+   * :param id: The check's id, such as "manifest.cors", or its code.
+   * :return: The link, or null for a check that tests no spec rule, such as runtime.reference.
+   * :raises Error: When no check has that id or code.
+   */
+  static ruleUrl(id) {
+    const check = Criteria.find(id);
+    if (check.basis === "reference") {
+      return null;
+    }
+    return `${Criteria.RULES_URL}#spec-${check.code.toLowerCase()}`;
   }
 
   /**

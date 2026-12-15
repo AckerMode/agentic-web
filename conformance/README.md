@@ -263,7 +263,11 @@ that used the second client's answer, for the file or for a redirect before it, 
 Each check then prints its status, [code and id](#what-it-checks), title, spec section
 and messages, such as
 `FAIL    M2 manifest.cors: Other sites can read agent-manifest.json (CORS) (§3.2, §3.3)`,
-with a mark such as `INFO: ...` on a message whose status differs from its check's. The page checks come
+with a mark such as `INFO: ...` on a message whose status differs from its check's. A
+failed check ends with a `Spec rule:` line that links to its row in
+[The spec behind each check](#the-spec-behind-each-check), such as
+`Spec rule: https://github.com/cognizant-ai-labs/agentic-web/blob/main/conformance/README.md#spec-m2`.
+The page checks come
 after a line that names the page, the Chrome it used and how the check drove the page,
 such as `Page check: https://your-site.example/ (Chrome/159.0.8154.58, the reference layout)`.
 When the page check did not run, that line says why, such as
@@ -307,6 +311,8 @@ can tell "fix the site" from "run it again": the reason is in `summary`, the res
 as text. Each check
 has `id`, `code`, `title`, `spec`, `basis` (`spec`, `relaxed` as in
 [How Stage 1 reads the spec](#how-stage-1-reads-the-spec), or `reference` for
+`runtime.reference`), `rule_url` (the link to its row in
+[The spec behind each check](#the-spec-behind-each-check), or null for
 `runtime.reference`), `status` and `findings`, and a finding the page check settled has
 `settled_by`. Each file has `url` (the final URL), `requested`, `redirects`, `status`,
 `error` and `second_client` (true when it used the second client's answer). `page` has
@@ -337,6 +343,7 @@ under `files`.
       "title": "Other sites can read agent-manifest.json (CORS)",
       "spec": "§3.2, §3.3",
       "basis": "spec",
+      "rule_url": "https://github.com/cognizant-ai-labs/agentic-web/blob/main/conformance/README.md#spec-m2",
       "status": "fail",
       "findings": [
         {
@@ -719,40 +726,42 @@ INFO.
 ## The spec behind each check
 
 Each check tests the spec sentences in its row. Each quote is word for word, and its
-link goes to its section of the [spec](../docs/worldwide_agentic_web_mvp_spec.md), so you
-can go from a FAIL to the rule it comes from. A check marked `relaxed` reads its sentences
-less strictly, as [How Stage 1 reads the spec](#how-stage-1-reads-the-spec) says.
+link goes to its section of the [spec](../docs/worldwide_agentic_web_mvp_spec.md). A
+failed check's `Spec rule:` line, and `rule_url` in the JSON report, link to its row here,
+so you can go from a FAIL to the rule it comes from. A check marked `relaxed` reads its
+sentences less strictly, as [How Stage 1 reads the spec](#how-stage-1-reads-the-spec)
+says.
 
 | Code | Check | What the spec says |
 | --- | --- | --- |
-| [S1](#s1) | `site.url` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "the runtime treats the preceding path as the site base and retrieves `agent-manifest.json` from that base." |
-| [S2](#s2) | `site.https` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "HTTPS is required except during local development." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files): "Production deployments MUST use HTTPS; loopback HTTP is acceptable for local development." |
-| [M1](#m1) | `manifest.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "Public GET from the derived site base" |
-| [M2](#m2) | `manifest.cors` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "Cross-origin artifacts MUST be published with appropriate CORS headers." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "CORS enabled for callers" |
-| [M3](#m3) | `manifest.networks` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "One or more networks with name, front_man, and hocon" |
-| [M4](#m4) | `manifest.router` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "top-site LLM router metadata". [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference): "A site MAY publish a default router and model, including a fixed endpoint operated or funded by the publisher. It MAY also offer Bring Your Own Key (BYOK)" |
-| [M5](#m5) | `manifest.peer_policy` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "top-site LLM router metadata; peer policy" |
-| [L1](#l1) | `links.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for links.json: "Public GET; browser-local user overrides are stored separately by the caller origin" |
-| [N1](#n1) | `network.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for the network definition: "HTTP(S) location declared by the manifest; public GET access." |
-| [N2](#n2) | `network.cors` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for the network definition: "When retrieved from another origin, the publisher MUST permit browser access using standard cross-origin controls." |
-| [N3](#n3) | `network.parse` | [§2](../docs/worldwide_agentic_web_mvp_spec.md#2-tenet-one-common-multi-agent-representation): "Because JSON is a valid HOCON serialization, a site MAY publish an equivalent, fully resolved JSON document for browser loading." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files): "Resolved document conforming to the Neuro SAN agent-network schema, serialized as JSON for browser loading" |
-| [N4](#n4) | `network.data_only` | [§2](../docs/worldwide_agentic_web_mvp_spec.md#2-tenet-one-common-multi-agent-representation): "MUST NOT depend on local includes, environment substitutions, or publisher-only file paths". [§2.2](../docs/worldwide_agentic_web_mvp_spec.md#22-portable-data-profile): "The minimum interoperable network definition MUST be declarative data." |
-| [N5](#n5) | `network.agents` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "Each agent has a unique name within the scope of a single agent network hocon description". [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Publish a two-agent HOCON network and a manifest from an ordinary HTTPS web host." |
-| [N6](#n6) | `network.front_agent` | [§1.2](../docs/worldwide_agentic_web_mvp_spec.md#12-terms), front agent: "The public entry point for an agent network." [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "Reject malformed networks, duplicate or missing agent references, an invalid front agent" |
-| [N7](#n7) | `network.model` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "instructions when it uses an LLM". [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model" |
-| [N8](#n8) | `network.references` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "a list of agents or tools it may call". [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "Reject malformed networks, duplicate or missing agent references" |
-| [N9](#n9) | `network.peers` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "A peer network is identified by an HTTP or HTTPS URL whose final path component is its published network name." |
-| [N10](#n10) | `network.grounded` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Call an internal agent and at least one grounded capability through MCP or a registered local site action." |
-| [N11](#n11) | `network.private_context` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "A network MUST explicitly name fields that may pass downstream or upstream." [§5](../docs/worldwide_agentic_web_mvp_spec.md#5-cross-cutting-security-and-privacy-requirements): "Only explicitly named fields MAY be forwarded under an applicable allow rule." |
-| [N12](#n12) | `network.coded_tools` | [§2.2](../docs/worldwide_agentic_web_mvp_spec.md#22-portable-data-profile): "A coded-tool bundle MAY be included when required by an agent network's functionality". [§5](../docs/worldwide_agentic_web_mvp_spec.md#5-cross-cutting-security-and-privacy-requirements): "the runtime MUST NOT execute undeclared peer code." |
-| [F1](#f1) | `files.secrets` | [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference), of the visitor's key: "A conforming runtime MUST NOT place it in URLs, manifests, agent network specification, prompts, action arguments, traces, analytics, or peer-site requests." |
-| [R1](#r1) | `runtime.reference` | Not a spec rule. |
-| [P1](#p1) | `page.runs` | [§3](../docs/worldwide_agentic_web_mvp_spec.md#3-tenet-two-browser-execution-and-site-composition): "A conforming runtime MUST be usable from a normal web page and MUST execute the published graph in JavaScript." [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model" |
-| [P2](#p2) | `page.model` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model; if BYOK is offered, also demonstrate the user-selected path." |
-| [P3](#p3) | `page.grounded` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Call an internal agent and at least one grounded capability through MCP or a registered local site action." |
-| [P4](#p4) | `page.asks` | [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "The runtime MUST validate arguments and show the user the destination and arguments before a write or irreversible operation." |
-| [P5](#p5) | `page.partner` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "it MUST identify the external origin and purpose of the contact and obtain the user's approval before each contact." |
-| [P6](#p6) | `page.key` | [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference): "When BYOK is active, the key remains in the caller's browser and is attached only to model requests sent to the selected router." |
+| <a id="spec-s1"></a>[S1](#s1) | `site.url` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "the runtime treats the preceding path as the site base and retrieves `agent-manifest.json` from that base." |
+| <a id="spec-s2"></a>[S2](#s2) | `site.https` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "HTTPS is required except during local development." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files): "Production deployments MUST use HTTPS; loopback HTTP is acceptable for local development." |
+| <a id="spec-m1"></a>[M1](#m1) | `manifest.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "Public GET from the derived site base" |
+| <a id="spec-m2"></a>[M2](#m2) | `manifest.cors` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "Cross-origin artifacts MUST be published with appropriate CORS headers." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "CORS enabled for callers" |
+| <a id="spec-m3"></a>[M3](#m3) | `manifest.networks` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "One or more networks with name, front_man, and hocon" |
+| <a id="spec-m4"></a>[M4](#m4) | `manifest.router` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "top-site LLM router metadata". [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference): "A site MAY publish a default router and model, including a fixed endpoint operated or funded by the publisher. It MAY also offer Bring Your Own Key (BYOK)" |
+| <a id="spec-m5"></a>[M5](#m5) | `manifest.peer_policy` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for agent-manifest.json: "top-site LLM router metadata; peer policy" |
+| <a id="spec-l1"></a>[L1](#l1) | `links.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for links.json: "Public GET; browser-local user overrides are stored separately by the caller origin" |
+| <a id="spec-n1"></a>[N1](#n1) | `network.read` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for the network definition: "HTTP(S) location declared by the manifest; public GET access." |
+| <a id="spec-n2"></a>[N2](#n2) | `network.cors` | [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files), for the network definition: "When retrieved from another origin, the publisher MUST permit browser access using standard cross-origin controls." |
+| <a id="spec-n3"></a>[N3](#n3) | `network.parse` | [§2](../docs/worldwide_agentic_web_mvp_spec.md#2-tenet-one-common-multi-agent-representation): "Because JSON is a valid HOCON serialization, a site MAY publish an equivalent, fully resolved JSON document for browser loading." [§3.3](../docs/worldwide_agentic_web_mvp_spec.md#33-minimum-public-files): "Resolved document conforming to the Neuro SAN agent-network schema, serialized as JSON for browser loading" |
+| <a id="spec-n4"></a>[N4](#n4) | `network.data_only` | [§2](../docs/worldwide_agentic_web_mvp_spec.md#2-tenet-one-common-multi-agent-representation): "MUST NOT depend on local includes, environment substitutions, or publisher-only file paths". [§2.2](../docs/worldwide_agentic_web_mvp_spec.md#22-portable-data-profile): "The minimum interoperable network definition MUST be declarative data." |
+| <a id="spec-n5"></a>[N5](#n5) | `network.agents` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "Each agent has a unique name within the scope of a single agent network hocon description". [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Publish a two-agent HOCON network and a manifest from an ordinary HTTPS web host." |
+| <a id="spec-n6"></a>[N6](#n6) | `network.front_agent` | [§1.2](../docs/worldwide_agentic_web_mvp_spec.md#12-terms), front agent: "The public entry point for an agent network." [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "Reject malformed networks, duplicate or missing agent references, an invalid front agent" |
+| <a id="spec-n7"></a>[N7](#n7) | `network.model` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "instructions when it uses an LLM". [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model" |
+| <a id="spec-n8"></a>[N8](#n8) | `network.references` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "a list of agents or tools it may call". [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "Reject malformed networks, duplicate or missing agent references" |
+| <a id="spec-n9"></a>[N9](#n9) | `network.peers` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "A peer network is identified by an HTTP or HTTPS URL whose final path component is its published network name." |
+| <a id="spec-n10"></a>[N10](#n10) | `network.grounded` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Call an internal agent and at least one grounded capability through MCP or a registered local site action." |
+| <a id="spec-n11"></a>[N11](#n11) | `network.private_context` | [§2.1](../docs/worldwide_agentic_web_mvp_spec.md#21-minimum-network-content): "A network MUST explicitly name fields that may pass downstream or upstream." [§5](../docs/worldwide_agentic_web_mvp_spec.md#5-cross-cutting-security-and-privacy-requirements): "Only explicitly named fields MAY be forwarded under an applicable allow rule." |
+| <a id="spec-n12"></a>[N12](#n12) | `network.coded_tools` | [§2.2](../docs/worldwide_agentic_web_mvp_spec.md#22-portable-data-profile): "A coded-tool bundle MAY be included when required by an agent network's functionality". [§5](../docs/worldwide_agentic_web_mvp_spec.md#5-cross-cutting-security-and-privacy-requirements): "the runtime MUST NOT execute undeclared peer code." |
+| <a id="spec-f1"></a>[F1](#f1) | `files.secrets` | [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference), of the visitor's key: "A conforming runtime MUST NOT place it in URLs, manifests, agent network specification, prompts, action arguments, traces, analytics, or peer-site requests." |
+| <a id="spec-r1"></a>[R1](#r1) | `runtime.reference` | Not a spec rule. |
+| <a id="spec-p1"></a>[P1](#p1) | `page.runs` | [§3](../docs/worldwide_agentic_web_mvp_spec.md#3-tenet-two-browser-execution-and-site-composition): "A conforming runtime MUST be usable from a normal web page and MUST execute the published graph in JavaScript." [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model" |
+| <a id="spec-p2"></a>[P2](#p2) | `page.model` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Load and run that network in a browser with the site's published default router and model; if BYOK is offered, also demonstrate the user-selected path." |
+| <a id="spec-p3"></a>[P3](#p3) | `page.grounded` | [§6](../docs/worldwide_agentic_web_mvp_spec.md#6-mvp-interoperability-checks): "Call an internal agent and at least one grounded capability through MCP or a registered local site action." |
+| <a id="spec-p4"></a>[P4](#p4) | `page.asks` | [§3.1](../docs/worldwide_agentic_web_mvp_spec.md#31-minimum-runtime-behavior): "The runtime MUST validate arguments and show the user the destination and arguments before a write or irreversible operation." |
+| <a id="spec-p5"></a>[P5](#p5) | `page.partner` | [§3.2](../docs/worldwide_agentic_web_mvp_spec.md#32-protocol-for-loading-a-peer-agent-site): "it MUST identify the external origin and purpose of the contact and obtain the user's approval before each contact." |
+| <a id="spec-p6"></a>[P6](#p6) | `page.key` | [§4](../docs/worldwide_agentic_web_mvp_spec.md#4-tenet-three-pluggable-inference): "When BYOK is active, the key remains in the caller's browser and is attached only to model requests sent to the selected router." |
 
 ## How Stage 1 reads the spec
 

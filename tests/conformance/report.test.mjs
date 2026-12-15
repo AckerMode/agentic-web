@@ -406,6 +406,34 @@ class TestReport {
   }
 
   /**
+   * A failed check ends with a link to the spec sentences it tests; a check that did not
+   * fail has no such line.
+   */
+  static async testRuleLine() {
+    const report = TestReport.report([
+      ["site.url", "pass", "Found https://site.example/agent-manifest.json."],
+      ["manifest.cors", "fail", "No Access-Control-Allow-Origin header."],
+      ["manifest.cors", "info", "The check sent Origin: https://caller.example."],
+    ]);
+    const lines = report.lines();
+    const cors = TestReport.criterion("manifest.cors");
+    const start = lines.indexOf(`FAIL    M2 manifest.cors: ${cors.title} (${cors.spec})`);
+    assert.ok(start >= 0, lines.join("\n"));
+    assert.deepEqual(lines.slice(start + 1, start + 4), [
+      "          No Access-Control-Allow-Origin header.",
+      "          INFO: The check sent Origin: https://caller.example.",
+      `          Spec rule: ${Criteria.RULES_URL}#spec-m2`,
+    ]);
+    let rules = 0;
+    for (const line of lines) {
+      if (line.includes("Spec rule:")) {
+        rules += 1;
+      }
+    }
+    assert.equal(rules, 1);
+  }
+
+  /**
    * The first problem is the first failed finding in report order, else the first review,
    * else nothing. A DOWN site's problem is its site.url message.
    */
@@ -571,6 +599,7 @@ class TestReport {
           title: url.title,
           spec: url.spec,
           basis: url.basis,
+          rule_url: `${Criteria.RULES_URL}#spec-s1`,
           status: "pass",
           findings: [
             {
@@ -589,6 +618,7 @@ class TestReport {
           title: router.title,
           spec: router.spec,
           basis: router.basis,
+          rule_url: `${Criteria.RULES_URL}#spec-m4`,
           status: "review",
           findings: [
             {
@@ -1405,6 +1435,7 @@ test("unknown checks and statuses are refused", TestReport.testAddRejectsUnknown
 test("each result has its own last line", TestReport.testSummary);
 test("Read lines name the requested URL and any redirect", TestReport.testReadLines);
 test("the text report lists checks, findings and the checks not run", TestReport.testLines);
+test("a failed check links to the spec sentences it tests", TestReport.testRuleLine);
 test("the first problem is the first failure, else the first review", TestReport.testFirstProblem);
 test("addDown makes the site DOWN and gives the first problem", TestReport.testAddDown);
 test("a failure the unserved file cannot change makes the site FAIL", TestReport.testSettledFailures);

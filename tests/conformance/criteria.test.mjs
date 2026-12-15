@@ -70,6 +70,18 @@ class TestCriteria {
   }
 
   /**
+   * ruleUrl() links a check to its row in the README's spec table on the main branch, and
+   * gives null for the check that tests no spec rule.
+   */
+  static async testRuleUrl() {
+    assert.equal(Criteria.RULES_URL, "https://github.com/cognizant-ai-labs/agentic-web/blob/main/conformance/README.md");
+    assert.equal(Criteria.ruleUrl("manifest.cors"), `${Criteria.RULES_URL}#spec-m2`);
+    assert.equal(Criteria.ruleUrl("N11"), `${Criteria.RULES_URL}#spec-n11`);
+    assert.equal(Criteria.ruleUrl("runtime.reference"), null);
+    assert.throws(Criteria.ruleUrl.bind(null, "X9"), /Unknown check: X9/);
+  }
+
+  /**
    * The README's checks table lists every check once, by its code and id, in report order.
    */
   static async testReadmeTable() {
@@ -108,15 +120,20 @@ class TestCriteria {
     const end = text.indexOf("\n## ", start + 1);
     const section = text.slice(start, end < 0 ? text.length : end);
     const spec = TestCriteria.plain(readFileSync(TestCriteria.SPEC, "utf8"));
-    const row = /^\| \[([A-Z]\d+)\]\(#([a-z]\d+)\) \| `([a-z_.]+)` \| (.*) \|$/gm;
+    // Each row's anchor is what Criteria.ruleUrl links to, so a failed check lands on it.
+    const row = /^\| <a id="spec-([a-z]\d+)"><\/a>\[([A-Z]\d+)\]\(#([a-z]\d+)\) \| `([a-z_.]+)` \| (.*) \|$/gm;
     const quote = /"([^"]+)"/g;
     const listed = [];
     let quotes = 0;
     for (const match of section.matchAll(row)) {
-      assert.equal(match[2], match[1].toLowerCase(), `the link of ${match[1]}`);
-      listed.push(`${match[1]} ${match[3]}`);
-      for (const found of match[4].matchAll(quote)) {
-        assert.ok(spec.includes(TestCriteria.plain(found[1])), `${match[1]} quotes text the spec doesn't have: ${found[1]}`);
+      assert.equal(match[1], match[2].toLowerCase(), `the anchor of ${match[2]}`);
+      assert.equal(match[3], match[2].toLowerCase(), `the link of ${match[2]}`);
+      if (match[2] !== "R1") {
+        assert.equal(Criteria.ruleUrl(match[2]), `${Criteria.RULES_URL}#spec-${match[1]}`);
+      }
+      listed.push(`${match[2]} ${match[4]}`);
+      for (const found of match[5].matchAll(quote)) {
+        assert.ok(spec.includes(TestCriteria.plain(found[1])), `${match[2]} quotes text the spec doesn't have: ${found[1]}`);
         quotes += 1;
       }
     }
@@ -131,5 +148,6 @@ class TestCriteria {
 
 test("each check's code is its area letter and its place in that area", TestCriteria.testCodes);
 test("a check is found by its id or its code, and labeled by both", TestCriteria.testFindAndLabel);
+test("a check links to its row in the README's spec table", TestCriteria.testRuleUrl);
 test("the README lists every check by its code and id", TestCriteria.testReadmeTable);
 test("the README quotes the spec sentences each check tests, word for word", TestCriteria.testSpecTable);

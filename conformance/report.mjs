@@ -689,6 +689,11 @@ export class Report {
         const mark = finding.status === status ? "" : `${Report.LABELS[finding.status]}: `;
         lines.push(`          ${mark}${finding.message}`);
       }
+      // A failed check links to the spec sentences it tests, so a team can read the rule.
+      const rule = Criteria.ruleUrl(check.id);
+      if (status === "fail" && rule !== null) {
+        lines.push(`          Spec rule: ${rule}`);
+      }
     }
     if (!pageLineShown) {
       lines.push("");
@@ -893,7 +898,8 @@ export class Report {
    *
    * :return: The url, check_version (Criteria.VERSION), checked_at (when the check
    *   started, as an ISO time), result (PASS or FAIL, see verdict()), retry (see retry()), summary
-   *   (the result line), checks with their findings, the files read, and page. A finding
+   *   (the result line), checks with their findings and rule_url (see Criteria.ruleUrl),
+   *   the files read, and page. A finding
    *   the page check settled has settled_by. Each file has url (the final URL),
    *   requested, redirects (each hop's url and status), status, error and second_client
    *   (true when it used an answer from the second client). page is what the page check
@@ -923,6 +929,7 @@ export class Report {
         title: check.title,
         spec: check.spec,
         basis: check.basis,
+        rule_url: Criteria.ruleUrl(check.id),
         status: status,
         findings: messages,
       });
