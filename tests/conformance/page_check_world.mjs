@@ -59,6 +59,7 @@ export class PageCheckWorld {
     loadDelayMs: 0,
     unsendable: 0,
     panel: null,
+    keyReload: false,
   };
 
   /**
@@ -78,7 +79,8 @@ export class PageCheckWorld {
    *   driver's count, always), loadDelayMs (how long each load takes), unsendable (how
    *   many sends can't type the message or press the start button) and panel (the
    *   reference runtime's action list the page shows, { asksFirst, listed }, or null for
-   *   none).
+   *   none) and keyReload (saving a typed key reloads the page, which hides its chat
+   *   behind the launcher again, so a send needs a new findStart()).
    */
   constructor(scenario) {
     this.scenario = Object.assign({}, PageCheckWorld.DEFAULTS, scenario || {});
@@ -336,6 +338,12 @@ export class PageCheckWorld {
     if (typed) {
       driver.page.typedProvider = provider;
     }
+    // The reloaded page hides its chat behind the launcher again.
+    const reloaded = typed && this.scenario.keyReload === true;
+    if (reloaded) {
+      driver.page.launcherOpened = false;
+      driver.page.startMode = null;
+    }
     this.typed.push({
       provider: typed ? provider : null,
       field: field,
@@ -346,7 +354,7 @@ export class PageCheckWorld {
       typed: typed,
       saved: typed,
       note: null,
-      reloaded: false,
+      reloaded: reloaded,
       searchMs: this.scenario.keySearchMs,
     };
   }
@@ -392,7 +400,8 @@ export class PageCheckWorld {
    */
   send(driver, text) {
     const how = driver.page.startMode === "start-button" ? "start" : "enter";
-    if (this.take("unsendable")) {
+    // After a key reload, what the last search found is gone until it runs again.
+    if (this.take("unsendable") || (this.scenario.keyReload === true && driver.page.startMode === null)) {
       return {
         sent: false,
         how: how,

@@ -1202,6 +1202,7 @@ export class PageCheck {
    *
    * :param browser: The visit's Chrome.
    * :param visit: The visit state.
+   * :return: True when saving the key reloaded the page.
    */
   async keyStep(browser, visit) {
     const started = performance.now();
@@ -1225,7 +1226,9 @@ export class PageCheck {
     if (found.reloaded === true) {
       browser.gate.setPage(browser.driver.topFrameId, browser.driver.origin);
       await this.readPanel(browser, visit);
+      return true;
     }
+    return false;
   }
 
   /**
@@ -1251,10 +1254,7 @@ export class PageCheck {
    * :return: True when the visit goes on.
    */
   async startStep(browser, visit) {
-    const start = await this.findStart(browser, visit);
-    if (start.launcherOpened === true && !visit.key.fieldFound) {
-      await this.keyStep(browser, visit);
-    }
+    const start = await this.startWithKey(browser, visit);
     if (typeof start.mode === "string") {
       return true;
     }
@@ -1297,6 +1297,38 @@ export class PageCheck {
       this.evidence.addLimit(PageRules.SCAN_LIMIT);
     }
     return start;
+  }
+
+  /**
+   * Find the message box or start button. A launcher that opened gets another key search
+   * when the key still needs one. When saving that key reloads the page, the search runs
+   * again, since what it found was on the old page and the new one may hide its chat
+   * behind the launcher again.
+   *
+   * :param browser: The visit's Chrome.
+   * :param visit: The visit state.
+   * :return: findStart()'s result.
+   */
+  async startWithKey(browser, visit) {
+    let start = await this.findStart(browser, visit);
+    if (start.launcherOpened === true && PageCheck.keyStillNeeded(visit) && (await this.keyStep(browser, visit))) {
+      start = await this.findStart(browser, visit);
+      // A page that loads its runtime only when the launcher opens shows its list only now.
+      await this.readPanel(browser, visit);
+    }
+    return start;
+  }
+
+  /**
+   * Say whether a launcher that opened should get another key search: no key field was
+   * found yet, or, on the key path, one was found but couldn't be typed in, such as one
+   * the launcher's panel hid.
+   *
+   * :param visit: The visit state.
+   * :return: True when the key search should run again.
+   */
+  static keyStillNeeded(visit) {
+    return !visit.key.fieldFound || (visit.path === "key" && !visit.key.typed);
   }
 
   /**
@@ -2104,10 +2136,7 @@ export class PageCheck {
    * :return: True when there is a way to send the real message.
    */
   async realStart(browser, visit) {
-    const start = await this.findStart(browser, visit);
-    if (start.launcherOpened === true && !visit.key.fieldFound) {
-      await this.keyStep(browser, visit);
-    }
+    const start = await this.startWithKey(browser, visit);
     return typeof start.mode === "string";
   }
 

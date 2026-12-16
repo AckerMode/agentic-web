@@ -828,6 +828,7 @@ class TestDriverScripts {
     assert.equal(lines[1].includes("presses up to 3 buttons until it shows, each on screen"), true);
     assert.equal(lines[1].includes("a launcher of at most 5 words"), true);
     assert.equal(lines[2].includes("api key, key, token or secret"), true);
+    assert.equal(lines[3].includes("the search for the message box runs again on the new page"), true);
     assert.equal(lines[4].includes("+3 when its label, placeholder or aria-label says ask"), true);
     assert.equal(lines[5].includes("At most 3 clicks, then once more at phone size (390 x 844)"), true);
     // The send button is pressed only while the message is still in the box.

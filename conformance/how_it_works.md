@@ -95,7 +95,7 @@ the start button in this order. This is the text of `DriverScripts.searchText()`
 - Marks: elements with data-agent-check set to key, key-save, input, send or start are used first; a missing mark falls back to the steps below.
 - The reference layout: #ns-key, #ns-apply, #ns-input and #ns-send. When the key field or the message box is hidden or off screen, the check presses up to 3 buttons until it shows, each on screen, never one of the panel's own and never one saying close or a word like it: first a button or link that names its hidden part of the page (by aria-controls, data-target, data-bs-target or a #link), then a button close to it, in the nearest part of the page that shows, saying settings, api key, model, set up, setup, configure or preferences, then anywhere a button of at most 5 words saying one of those, then a launcher of at most 5 words (see No box). For the message box, the launcher comes before the settings button. When the key field still doesn't show, a key field the page shows instead, found as below, is used.
 - Key field: a visible password field, or a field whose label, name, id, placeholder, aria-label or autocomplete says api key, key, token or secret, or that shows a key prefix (sk-, otk_, AIza, hf_, gsk_). Search and email fields never count, nor a password field in a form with an email or user-name field. When none shows, the check opens one closed `<details>`, or presses up to 3 buttons, saying settings, api key, model, set up, setup, configure or preferences, and looks again.
-- Saving the key: a `<select>` next to the key field that names the key's provider is set, then the nearest button saying save, apply, use, start, set, ok, continue, done or submit is pressed, or Enter. Among buttons equally near, one saying save, apply or submit comes first, and one saying zero key, no key, without a key, without key, keyless, demo, clear, reset, forget or skip is never pressed.
+- Saving the key: a `<select>` next to the key field that names the key's provider is set, then the nearest button saying save, apply, use, start, set, ok, continue, done or submit is pressed, or Enter. Among buttons equally near, one saying save, apply or submit comes first, and one saying zero key, no key, without a key, without key, keyless, demo, clear, reset, forget or skip is never pressed. When the save reloads a page whose chat a launcher opened, the search for the message box runs again on the new page.
 - Message box: the visible text field, textarea, editable area or textbox with the best score of 2 or more, in the page, its frames and open shadow roots: +3 when its label, placeholder or aria-label says ask, message, chat, question, prompt, type, say, write or request; +2 for a textarea or an editable area; +2 inside a container named chat, assistant, agent, bot, conversation, messages or copilot; +1 with a send-like button next to it; -3 for a name, email, address, phone, search, coupon, promo, newsletter, zip, postal, city or card field, or one in a form with such fields.
 - No box: one launcher (a button or link saying chat, ask, assistant, help, talk or support, or an icon-only button fixed near a bottom corner) is pressed and the search runs again; else one start button (run, start, ask, generate, analyse, analyze, audit, plan, try, check, go, begin or search). At most 3 clicks, then once more at phone size (390 x 844).
 - Sending: the check types the message and presses Enter. When no model request goes out within 5 seconds and the message is still in the box, it presses the send button (when that button is disabled, it ticks one agree, accept, terms or consent box next to the chat, once); either way it waits 10 seconds more. When a box gives no request at all, it tries the next one (at most 3).
@@ -107,15 +107,16 @@ start button. Saving a key and the reload after it don't count. It looks for the
 once the page has loaded and gone quiet, and again every second until one shows. Once a
 message box, a start button or a chat launcher shows, it looks only once more, and on a
 page with a sign-in form it stops at once. When it opens a chat launcher and has found no
-key field yet, it looks for one again with the time left. When it has found nothing, it
-still looks once at phone size. When it finds neither a message box nor a start button
-and nothing ran, `page.runs` FAILs. The message says what the check looked for and what
-it found, and names a screenshot: in a batch, `sites/row-NNNN.page.png`; for one site, a
-file in `stage1-page-check` in your system's temporary folder. When it found the message
-box but couldn't type into it, or found the start button but couldn't press it, because
-it stayed hidden or covered, `page.runs` FAILs and names that box or button. `page.runs`
-also gives an INFO that says how the check drove the page: the reference runtime's
-layout, the page's `data-agent-check` marks, or its generic search.
+key field yet, or found one it couldn't type in, it looks for one again with the time
+left. When it has found nothing, it still looks once at phone size. When it finds
+neither a message box nor a start button and nothing ran, `page.runs` FAILs. The message
+says what the check looked for and what it found, and names a screenshot: in a batch,
+`sites/row-NNNN.page.png`; for one site, a file in `stage1-page-check` in your system's
+temporary folder. When it found the message box but couldn't type into it, or found the
+start button but couldn't press it, because it stayed hidden or covered, `page.runs`
+FAILs and names that box or button. `page.runs` also gives an INFO that says how the
+check drove the page: the reference runtime's layout, the page's `data-agent-check`
+marks, or its generic search.
 
 ### What the check sends
 

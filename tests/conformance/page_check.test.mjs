@@ -411,6 +411,27 @@ class TestPageCheck {
   }
 
   /**
+   * A key behind the launcher whose save reloads the page gets a new start search, since
+   * the box found before the reload is gone and the launcher must open again; the panel
+   * is read again too. Without the new search, the message could not be sent.
+   */
+  static async testLauncherKeyReload() {
+    const { world, result } = await TestPageCheck.run({
+      keyField: "launcher",
+      keyReload: true,
+    }, null, null);
+    assert.equal(result.verdict.runs, "pass");
+    const visit = result.evidence.tries[0].visits[0];
+    assert.equal(visit.key.typed, true);
+    const first = world.position("driver.findStart");
+    const typed = world.position("driver.typeKey type", first);
+    const again = world.position("driver.findStart", typed);
+    assert.ok(first >= 0 && typed > first && again > typed, world.events.join(", "));
+    assert.ok(world.position("driver.readPanelLabels", again) > again, world.events.join(", "));
+    assert.ok(world.position("driver.send", again) > again, world.events.join(", "));
+  }
+
+  /**
    * A page with no key field even after the launcher search runs on the no-key path for
    * good, with one visit and no fake key.
    */
@@ -1988,6 +2009,7 @@ test("the real visit runs only after page.runs passes or can't be played", TestP
 test("--scripted-only makes no real visit", TestPageCheck.testScriptedOnly);
 test("the load turn begins before the page opens", TestPageCheck.testLoadTurnFirst);
 test("a key field inside the chat launcher is found after the launcher opens", TestPageCheck.testLauncherKey);
+test("a key save behind the launcher that reloads the page gets a new start search", TestPageCheck.testLauncherKeyReload);
 test("no key field after the search puts the site on the no-key path", TestPageCheck.testNoKeyField);
 test("provider trouble is retried after the retry delays", TestPageCheck.testRealRetries);
 test("a site-paid router that is down sends a page that takes a key to the key path", TestPageCheck.testKeyPathFallback);
