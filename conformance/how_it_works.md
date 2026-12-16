@@ -110,13 +110,13 @@ page with a sign-in form it stops at once. When it opens a chat launcher and has
 key field yet, or found one it couldn't type in, it looks for one again with the time
 left. When it has found nothing, it still looks once at phone size. When it finds
 neither a message box nor a start button and nothing ran, `page.runs` FAILs. The message
-says what the check looked for and what it found, and names a screenshot: in a batch,
-`sites/row-NNNN.page.png`; for one site, a file in `stage1-page-check` in your system's
-temporary folder. When it found the message box but couldn't type into it, or found the
-start button but couldn't press it, because it stayed hidden or covered, `page.runs`
-FAILs and names that box or button. `page.runs` also gives an INFO that says how the
-check drove the page: the reference runtime's layout, the page's `data-agent-check`
-marks, or its generic search.
+says what the check looked for and what it found, says that the check doesn't follow
+links to other pages, and names a screenshot: in a batch, `sites/row-NNNN.page.png`; for
+one site, a file in `stage1-page-check` in your system's temporary folder. When it found
+the message box but couldn't type into it, or found the start button but couldn't press
+it, because it stayed hidden or covered, `page.runs` FAILs and names that box or button.
+`page.runs` also gives an INFO that says how the check drove the page: the reference
+runtime's layout, the page's `data-agent-check` marks, or its generic search.
 
 ### What the check sends
 

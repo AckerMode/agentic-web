@@ -463,7 +463,8 @@ class TestPageRules {
 
   /**
    * No message box or start button fails, naming what the search found and the
-   * screenshot, and says when no key field was found either.
+   * screenshot, and says when no key field was found either. It also says the check
+   * doesn't follow links, for a site whose chat is on another page.
    */
   static async testNoStart() {
     const start = EvidenceSamples.start({
@@ -475,6 +476,7 @@ class TestPageRules {
       found: "2 text fields in a form with email and name fields",
       screenshot: "/tmp/stage1-page-check/site.example.png",
     });
+    assert.ok(message.includes("The check stays on this page and doesn't follow links to other pages, so if your chat is on another page, show it on this page too, or give the check that page's URL. Screenshot: "), message);
     TestPageRules.expect(TestPageRules.judge(EvidenceSamples.quietVisit({
       start: start,
     }), null), "page.runs", "fail", message);
