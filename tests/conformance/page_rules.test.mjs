@@ -739,7 +739,8 @@ class TestPageRules {
 
   /**
    * A turn A whose message never went out fails with the box or start button named,
-   * not with nothingRan.
+   * not with nothingRan. The box's message also names the start mark, for a page that
+   * hides its box and starts the agents with a button.
    */
   static async testMessageNotTyped() {
     const visit = EvidenceSamples.quietVisit({});
@@ -748,6 +749,12 @@ class TestPageRules {
       keyPart: "typed its key and ",
       element: "#ns-input",
     });
+    const text = PageRules.message("messageNotTyped", {
+      keyPart: "",
+      element: "#ns-input",
+    });
+    assert.ok(text.includes("mark the box a visitor uses with data-agent-check=\"input\""), text);
+    assert.ok(text.endsWith("if visitors start the agents with a button instead, mark that button with data-agent-check=\"start\"."), text);
     const start = EvidenceSamples.quietVisit({
       start: EvidenceSamples.start({
         mode: "start-button",
