@@ -89,7 +89,7 @@ export class StandInProvider {
   /**
    * How the next control request can be answered.
    */
-  static CONTROL_BEHAVIORS = ["ok", "credit-429", "unauthorized"];
+  static CONTROL_BEHAVIORS = ["ok", "credit-429", "rate-429", "server-503", "unauthorized"];
 
   /**
    * How the next model list request can be answered.
@@ -324,7 +324,7 @@ export class StandInProvider {
   /**
    * Queue how the next control requests are answered.
    *
-   * :param behavior: "ok", "credit-429" or "unauthorized".
+   * :param behavior: "ok", "credit-429", "rate-429", "server-503" or "unauthorized".
    * :param count: How many control requests get it.
    * :raises Error: For an unknown behavior.
    */

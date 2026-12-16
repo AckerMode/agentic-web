@@ -620,8 +620,9 @@ export class BatchRun {
   /**
    * Check the runner's keys before the page checks. A key a row needs that is set must
    * work, or the batch stops. A needed key that is not set only skips those rows' real
-   * request, since the key is optional. Other keys that are set are checked too, and
-   * only warn.
+   * request, since the key is optional. A needed key whose test met provider trouble,
+   * such as a 429, is kept with a line, since that says nothing about the key. Other keys
+   * that are set are checked too, and only warn.
    *
    * :return: The lines that stop the batch, or null when no needed key is broken.
    */
@@ -641,6 +642,10 @@ export class BatchRun {
         working.push(this.providerName(row.provider));
       } else if (row.required && row.problem === RealExchange.NOT_SET) {
         this.print(this.masked(`Keys: ${row.variable} is not set, so ${BatchRun.rowsSkip(count)} the real model request.`));
+      } else if (row.required && row.busy) {
+        // A busy provider isn't a broken key: each real request retries provider trouble,
+        // and the batch makes a last try at its end.
+        this.print(this.masked(`Keys: ${row.variable} couldn't be tested just now: ${row.problem}. That is the provider being busy, not the key, so the batch goes on with it (${BatchRun.rowsNeed(count)}).`));
       } else if (row.required) {
         const name = row.variable === null ? row.provider : row.variable;
         problems.push(this.masked(`  ${name}: ${row.problem} (${BatchRun.rowsNeed(count)})`));
@@ -732,7 +737,7 @@ export class BatchRun {
    */
   static keyWarning(variable, problem) {
     let verb = "";
-    if (problem.startsWith("refused")) {
+    if (problem.startsWith("refused") || problem.startsWith("busy")) {
       verb = "was ";
     } else if (problem.startsWith("out of credit")) {
       verb = "is ";

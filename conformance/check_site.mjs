@@ -755,8 +755,8 @@ export class CheckSiteCommand {
   /**
    * Check the runner's key before a single site's page check starts. A key that is set
    * but broken stops the run in seconds, not after minutes of scripted visits. A key that
-   * is not set only skips the real request, since the key is optional. Lines say which
-   * case it is.
+   * is not set only skips the real request, since the key is optional, and a key whose
+   * test met provider trouble, such as a 429, is kept. Lines say which case it is.
    *
    * :param run: The run's record, with keys set.
    * :param router: The file check's RouterFacts.
@@ -774,13 +774,23 @@ export class CheckSiteCommand {
     let lines = CheckSiteCommand.unsetLines(null);
     if (need.need === "one") {
       const rows = await RealExchange.preflight(run.keys, [need.provider], fetchImpl, true);
+      let busy = null;
       for (const row of rows) {
         if (row.required && !row.ok && row.problem !== RealExchange.NOT_SET) {
+          // Provider trouble says nothing about the key, so the check goes on with it.
+          if (row.busy) {
+            busy = row;
+            continue;
+          }
           return PageCheck.notRun(PageCheck.NO_KEY, CheckSiteCommand.keyProblemText(row));
         }
       }
       const entry = run.keys.provider(need.provider);
-      lines = run.keys.has(need.provider) ? CheckSiteCommand.keyLines(entry) : CheckSiteCommand.unsetLines(entry);
+      if (busy !== null) {
+        lines = CheckSiteCommand.busyLines(entry, busy);
+      } else {
+        lines = run.keys.has(need.provider) ? CheckSiteCommand.keyLines(entry) : CheckSiteCommand.unsetLines(entry);
+      }
     }
     if (!run.options.json) {
       for (const line of lines) {
@@ -824,6 +834,20 @@ export class CheckSiteCommand {
   }
 
   /**
+   * Say that the key's test met provider trouble, so the check goes on with the key.
+   *
+   * :param entry: The key's ProviderEntry.
+   * :param row: Its row from RealExchange.preflight(), with busy true.
+   * :return: The lines.
+   */
+  static busyLines(entry, row) {
+    return [
+      `Key: ${entry.variable} couldn't be tested just now: ${row.problem}. That is ${entry.name} being busy, not the key, so the check goes on with it.`,
+      `Key: it goes on one request only, the page's real request to ${entry.name} after the scripted turns, which tries again if ${entry.name} is still busy. The page never gets it.`,
+    ];
+  }
+
+  /**
    * Say what is wrong with a key, for the result line.
    *
    * :param row: A row from RealExchange.preflight() whose ok is false.
@@ -835,7 +859,7 @@ export class CheckSiteCommand {
     let verb = "";
     if (problem === RealExchange.NOT_SET || problem.startsWith("out of credit")) {
       verb = "is ";
-    } else if (problem.startsWith("refused")) {
+    } else if (problem.startsWith("refused") || problem.startsWith("busy")) {
       verb = "was ";
     } else if (problem.startsWith("no answer")) {
       verb = "got ";

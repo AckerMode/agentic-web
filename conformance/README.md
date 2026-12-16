@@ -201,11 +201,13 @@ Key: everything else runs, and the result can still PASS, but it won't confirm t
 A PASS without the real request says so in its result line. A key that is set but refused
 or out of credit stops the run there, within seconds: the result is FAIL and says what to
 fix, such as `the page check didn't run (CONFORMANCE_OTARI_API_KEY was refused (401: …))`.
-Fix the key, or unset it to skip the real request. A site whose router is a server the
-check doesn't know needs no key, and nor does a site that pays for its own model, unless
-its manifest also names a `byok_router` at a provider the check knows: the page check
-falls back to that one when the site's own router fails, so it needs that provider's key.
-A batch checks its keys by the same rule before its page pass (see
+Fix the key, or unset it to skip the real request. When the key's test request gets a
+429 that isn't about credit, a 408, a 5xx or no answer, the provider is busy, not the key
+broken: a `Key:` line says so, and the check goes on with the key. A site whose router
+is a server the check doesn't know needs no key, and nor does a site that pays for its
+own model, unless its manifest also names a `byok_router` at a provider the check knows:
+the page check falls back to that one when the site's own router fails, so it needs that
+provider's key. A batch checks its keys by the same rule before its page pass (see
 [Check many sites](judging.md#check-many-sites)). Use keys with a low spending limit and access to
 each provider's common models. A value with a space or a control character inside is
 refused. Your key goes only to its provider's model address, never to the page (see

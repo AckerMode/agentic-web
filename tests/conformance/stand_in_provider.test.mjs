@@ -545,7 +545,7 @@ class TestStandInProvider {
         assert.equal(answer.status, expected);
       }
       assert.throws(standIn.next.bind(standIn, "ok-everything"), /Unknown stand-in behavior: ok-everything/);
-      assert.throws(standIn.control.bind(standIn, "server-503"), /Unknown stand-in behavior/);
+      assert.throws(standIn.control.bind(standIn, "redirect-307"), /Unknown stand-in behavior/);
       assert.throws(standIn.modelList.bind(standIn, "unauthorized"), /Unknown stand-in behavior/);
       assert.throws(standIn.preflight.bind(standIn, "ok-stream"), /Unknown stand-in behavior/);
       const env = {};

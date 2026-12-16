@@ -1904,6 +1904,7 @@ class TestRealExchange {
           variable: "CONFORMANCE_STANDIN_API_KEY",
           required: true,
           ok: true,
+          busy: false,
           problem: null,
         },
         {
@@ -1911,6 +1912,7 @@ class TestRealExchange {
           variable: "CONFORMANCE_SECOND_API_KEY",
           required: false,
           ok: false,
+          busy: false,
           problem: "refused (401: Incorrect API key provided.)",
         },
         {
@@ -1918,6 +1920,7 @@ class TestRealExchange {
           variable: "CONFORMANCE_THIRD_API_KEY",
           required: true,
           ok: false,
+          busy: false,
           problem: "not set",
         },
         {
@@ -1925,6 +1928,7 @@ class TestRealExchange {
           variable: "CONFORMANCE_FOURTH_API_KEY",
           required: false,
           ok: false,
+          busy: false,
           problem: "has spaces or control characters",
         },
       ]);
@@ -1936,11 +1940,23 @@ class TestRealExchange {
         variable: null,
         required: true,
         ok: false,
+        busy: false,
         problem: "unknown provider",
       });
       standIn.control("credit-429");
       const broke = await RealExchange.preflight(keys, ["standin"], globalThis.fetch);
       assert.match(broke[0].problem, /^out of credit \(429: You exceeded your current quota/);
+      assert.equal(broke[0].busy, false);
+      // A rate limit or a 5xx is the provider being busy, not a broken key.
+      standIn.control("rate-429");
+      const limited = await RealExchange.preflight(keys, ["standin"], globalThis.fetch);
+      assert.equal(limited[0].ok, false);
+      assert.equal(limited[0].busy, true);
+      assert.match(limited[0].problem, /^busy \(429: Rate limit reached/);
+      standIn.control("server-503");
+      const down = await RealExchange.preflight(keys, ["standin"], globalThis.fetch);
+      assert.equal(down[0].busy, true);
+      assert.match(down[0].problem, /^busy \(503: The service is busy/);
       const text = JSON.stringify(rows) + JSON.stringify(stopped) + JSON.stringify(broke);
       assert.ok(!text.includes(StandInProvider.REAL_KEY));
       assert.ok(!text.includes("sk-standin-wrong"));

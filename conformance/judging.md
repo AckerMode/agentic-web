@@ -78,7 +78,11 @@ A batch runs in this order:
    `Stopped before the page pass. These keys are set but don't work:`, a line for each,
    such as `CONFORMANCE_HF_API_KEY: refused (401: Invalid credentials) (1 row needs it)`,
    then `Fix them, or unset them to skip the real request, then run:` and the command that
-   goes on. With `--scripted-only`, it checks no key.
+   goes on. A test request that gets a 429 that isn't about credit, a 408, a 5xx or no
+   answer doesn't stop it: the provider is busy, not the key broken, so a line such as
+   `Keys: CONFORMANCE_OPENROUTER_API_KEY couldn't be tested just now: busy (429: …)` says
+   so and the batch goes on with the key. Each real request retries a busy provider, and
+   the batch makes a last try at its end. With `--scripted-only`, it checks no key.
 4. The page pass runs 3 page checks at a time, each in its own Chrome. A key that runs
    out of credit or is refused during the pass stops the batch with
    `Stopped: the Otari key in CONFORMANCE_OTARI_API_KEY ran out of credit. Fix it, then run:`,

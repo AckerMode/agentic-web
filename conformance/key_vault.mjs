@@ -112,7 +112,9 @@ export class KeyVault {
       modelsPath: "/api/v1/models",
       chatPath: "/api/v1/chat/completions",
       controlFormat: "openai-chat",
-      testModel: "google/gemma-4-31b-it:free",
+      // The paid route of the panel's model: the free one is rate-limited, and a 429 there
+      // says nothing about the key.
+      testModel: "google/gemma-4-31b-it",
       panelModel: "google/gemma-4-31b-it:free",
       capField: "max_tokens",
     },

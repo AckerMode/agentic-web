@@ -1851,9 +1851,10 @@ export class RealExchange {
    * :param required: The provider ids the rows need, as an array or a Set.
    * :param fetchImpl: The fetch for the control requests.
    * :param onlyRequired: True to check only the required keys, as one site does.
-   * :return: [{provider, variable, required, ok, problem}] for every required provider and
-   *   every other set one, in table order; problem is null or a masked reason such as
-   *   "not set" or "refused (401: Invalid API key)".
+   * :return: [{provider, variable, required, ok, busy, problem}] for every required
+   *   provider and every other set one, in table order; problem is null or a masked reason
+   *   such as "not set" or "refused (401: Invalid API key)". busy is true when the test
+   *   failed for provider trouble, such as a 429, so it says nothing about the key.
    */
   static async preflight(keys, required, fetchImpl, onlyRequired = false) {
     const exchange = new RealExchange(keys, {
@@ -1874,6 +1875,7 @@ export class RealExchange {
         variable: status.variable,
         required: isRequired,
         ok: false,
+        busy: false,
         problem: null,
       };
       if (status.problem !== null) {
@@ -1886,6 +1888,7 @@ export class RealExchange {
           row.ok = true;
         } else {
           row.problem = RealExchange.controlProblem(control);
+          row.busy = RealExchange.controlBusy(control);
         }
       }
       rows.push(row);
@@ -1897,6 +1900,7 @@ export class RealExchange {
           variable: null,
           required: true,
           ok: false,
+          busy: false,
           problem: "unknown provider",
         });
       }
@@ -1905,15 +1909,34 @@ export class RealExchange {
   }
 
   /**
+   * Say whether a failed control request failed for provider trouble, not for the key: no
+   * answer, a 408, a 429 that isn't about credit, or a 5xx. Such a key may work a moment
+   * later, so the key check goes on with it.
+   *
+   * :param control: control()'s result, with ok false.
+   * :return: True for provider trouble.
+   */
+  static controlBusy(control) {
+    if (control.credit) {
+      return false;
+    }
+    const status = control.status;
+    return status === null || status === 408 || status === 429 || (typeof status === "number" && status >= 500);
+  }
+
+  /**
    * Describe why a control request failed, for the batch's key check.
    *
    * :param control: control()'s result.
-   * :return: Words such as "refused (401: Invalid API key)".
+   * :return: Words such as "refused (401: Invalid API key)" or "busy (429: Rate limited)".
    */
   static controlProblem(control) {
     const detail = control.message ? `: ${control.message}` : "";
     if (control.credit) {
       return `out of credit (${control.status === null ? "no status" : control.status}${detail})`;
+    }
+    if (control.status !== null && RealExchange.controlBusy(control)) {
+      return `busy (${control.status}${detail})`;
     }
     if (control.status !== null) {
       return `refused (${control.status}${detail})`;

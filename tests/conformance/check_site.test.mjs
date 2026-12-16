@@ -1210,6 +1210,21 @@ class TestCheckSiteCommand {
       assert.ok(line.startsWith("Page check: not run, since CONFORMANCE_OTARI_API_KEY was refused (401"), refused.lines.join("\n"));
       const last = refused.lines[refused.lines.length - 1];
       assert.ok(last.endsWith(fix), last);
+      // A rate limit is the provider being busy, not a broken key, so the check goes on.
+      routes["https://api.otari.ai/api/v1/chat/completions"] = {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          error: {
+            message: "Rate limit reached",
+          },
+        }),
+      };
+      const busy = await TestCheckSiteCommand.run(site, routes, null);
+      assert.equal(busy.pages.calls.length, 1, busy.lines.join("\n"));
+      assert.ok(busy.lines.includes("Key: CONFORMANCE_OTARI_API_KEY couldn't be tested just now: busy (429: Rate limit reached). That is Otari being busy, not the key, so the check goes on with it."), busy.lines.join("\n"));
       routes["https://api.otari.ai/api/v1/chat/completions"] = TestCheckSiteCommand.replyRoute();
       const works = await TestCheckSiteCommand.run(site, routes, null);
       assert.equal(works.pages.calls.length, 1);

@@ -2469,6 +2469,49 @@ class TestBatchRun {
   }
 
   /**
+   * A key whose test meets a rate limit is kept: the batch says the provider was busy and
+   * runs the page pass with the key.
+   */
+  static async testKeyCheckBusy() {
+    const folder = await TestBatchRun.folder();
+    try {
+      const input = await TestBatchRun.writeList(folder, [
+        "https://openai-one.example/ One",
+        "https://openai-two.example/ Two",
+      ]);
+      const routes = TestBatchRun.pageRoutes({
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          error: {
+            message: "Rate limit reached",
+            code: "rate_limit_exceeded",
+          },
+        }),
+      });
+      const busy = await TestBatchRun.pageRun(TestBatchRun.pageOptions(input, path.join(folder, "out")), {
+        web: new StubWeb(routes),
+        keys: {
+          CONFORMANCE_OPENAI_API_KEY: StandInProvider.REAL_KEY,
+        },
+      });
+      assert.equal(busy.code, 0, busy.lines.join("\n"));
+      assert.ok(busy.lines.includes("Keys: CONFORMANCE_OPENAI_API_KEY couldn't be tested just now: busy (429: Rate limit reached). That is the provider being busy, not the key, so the batch goes on with it (2 rows need it)."), busy.lines.join("\n"));
+      assert.equal(busy.pages.calls.length, 2);
+      for (const line of busy.lines) {
+        assert.ok(!line.startsWith("Stopped before the page pass"), line);
+      }
+    } finally {
+      await rm(folder, {
+        recursive: true,
+        force: true,
+      });
+    }
+  }
+
+  /**
    * keyNeeds counts the key each waiting row's real request would use, as a single site's
    * run does: a row with no router named needs the first key set in the fake-key order,
    * and a site-paid row with a BYOK router needs that router's key.
@@ -5018,6 +5061,7 @@ test("a row whose provider had trouble gets its last try at the end, from its sa
 test("a credit stop keeps the results, deletes a planted key, and --resume finishes only what is left", TestBatchRun.testCreditStopAndResume);
 test("a stopped dry run resumes as a dry run", TestBatchRun.testScriptedOnlyResume);
 test("the key check stops the batch for a missing or refused key, and only warns for others", TestBatchRun.testKeyCheckStops);
+test("a key whose test meets a rate limit is kept, and the page pass runs", TestBatchRun.testKeyCheckBusy);
 test("keyNeeds counts the key each waiting row's real request would use", TestBatchRun.testKeyNeeds);
 test("no Chrome, a Chrome that won't start or one too old stops the batch before its page pass", TestBatchRun.testChromeStops);
 test("an ERROR row stays ERROR at the end of a run, and only --finalize settles it", TestBatchRun.testErrorRowFinalize);
