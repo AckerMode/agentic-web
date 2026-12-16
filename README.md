@@ -261,11 +261,39 @@ See [Using Otari](docs/providers/otari.md) for the steps, and
 
 ## Testing
 
-> [!NOTE]
-> A validation script will be in this repo before the challenge deadline. Run it to
-> check that your submission is compliant.
+### Check your submission
 
-Until then, three Node.js scripts in
+[`conformance/check_site.mjs`](conformance/) checks that your site's published files and
+its page meet the Stage 1 criteria. Judges run the same script on every submission after
+submissions close. It needs Node.js 22 or newer and Chrome or Chromium.
+
+From the repository root, give your site's folder, a network URL or a page of the site:
+
+```shell
+node conformance/check_site.mjs https://your-site.example/
+```
+
+It ends with `Result: PASS` or `Result: FAIL`, the same results judges get. A FAIL either
+names the checks that failed by code and id, such as `M2 manifest.cors`, each saying what
+to fix, or says why the check couldn't
+finish and what to do: your site didn't answer (run it again later; a site that still
+doesn't answer at judging fails), it couldn't make its one real model request (fix the
+key it names, or retry), or the page check didn't run (run it without `--files-only`, with
+Chrome installed). That request uses your key from a variable such as
+`CONFORMANCE_OTARI_API_KEY`, never the one you use every day (see
+[Keys](conformance/README.md#keys)). The key is optional: without it, the check skips
+that one request, and a PASS says so.
+[conformance/README.md](conformance/README.md) lists every option and
+[every check by its code](conformance/README.md#what-it-checks).
+
+The check also opens your page in Chrome and uses it as a visitor would: it must run your
+network on a model, your agents must call a grounded capability, it must ask the visitor
+before an irreversible action, and it must send the visitor's key only to the model
+router. See [The page check](conformance/how_it_works.md#the-page-check).
+
+### Test while you build
+
+Three Node.js scripts in
 [`skills/agentify-website/scripts/`](skills/agentify-website/scripts/) test a site. They
 need Node.js 22 or newer.
 
@@ -280,7 +308,7 @@ code 1 when there is an error. `build_network.mjs` also checks the skill's own
 conventions, so a site built another way may get messages the spec does not require.
 `check_partner.mjs` reads only public files, so it works on any site.
 
-### Example: the Marrow Point sites
+#### Example: the Marrow Point sites
 
 From the repository root, check the harbor tours site's files:
 
@@ -514,8 +542,10 @@ irreversible. See
 [Choose the effect carefully](skills/agentify-website/references/site_actions.md#choose-the-effect-carefully).
 
 #### How do I check my site?
-A validation script will be in this repo before the challenge deadline. Until then, the
-skill's scripts already catch a lot: see [Testing](#testing).
+Run `node conformance/check_site.mjs https://your-site.example/`. It checks your
+published files and your page against the Stage 1 criteria, the same way judges do. See
+[Check your submission](#check-your-submission). While you build, the skill's scripts
+catch more: see [Test while you build](#test-while-you-build).
 Community checkers such as Agent Atlas are on the
 [Agentic Websites](docs/agentic_websites.md) list.
 
