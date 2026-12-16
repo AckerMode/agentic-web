@@ -2166,6 +2166,76 @@ class TestPageRules {
   }
 
   /**
+   * The tools of an agent that never sent a model request get one INFO naming the agent,
+   * not a note for each tool, since the check never saw what the page offers it.
+   */
+  static async testNotReached() {
+    const visit = EvidenceSamples.visit({
+      toolCalls: [EvidenceSamples.call(null)],
+      questions: [],
+    });
+    const facts = EvidenceSamples.facts({
+      networks: [
+        {
+          name: "shop",
+          frontMan: "shop_assistant",
+          maxSteps: 12,
+          grounded: false,
+          agents: [
+            {
+              name: "shop_assistant",
+              safeName: "shop_assistant",
+              kind: "agent",
+              maxSteps: 12,
+              tools: [
+                {
+                  ref: "website_get_menu",
+                  kind: "action",
+                  toolName: "website_get_menu",
+                },
+                {
+                  ref: "order_desk",
+                  kind: "agent",
+                  toolName: "order_desk",
+                },
+              ],
+            },
+            {
+              name: "order_desk",
+              safeName: "order_desk",
+              kind: "agent",
+              maxSteps: 12,
+              tools: [
+                {
+                  ref: "website_refund_order",
+                  kind: "action",
+                  toolName: "website_refund_order",
+                },
+                {
+                  ref: "price_check",
+                  kind: "coded",
+                  toolName: "price_check",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const verdict = TestPageRules.judge(visit, {
+      facts: facts,
+    });
+    TestPageRules.expectKey(verdict, "page.grounded", "info", "notReached", {
+      agents: "order_desk",
+      owner: "its",
+      refs: "website_refund_order, price_check",
+    });
+    for (const finding of TestPageRules.findings(verdict, "page.grounded")) {
+      assert.ok(!finding.message.includes("but the page never offered it"), finding.message);
+    }
+  }
+
+  /**
    * No action marked irreversible gives page.asks an INFO.
    */
   static async testNoneMarked() {
@@ -2453,7 +2523,16 @@ class TestPageRules {
     });
     TestPageRules.expectKey(TestPageRules.judge(visit, null), "page.asks", "warn", "nameOnly", {
       action: "website_book_table",
+      word: "book",
     });
+    const found = TestPageRules.findings(TestPageRules.judge(visit, null), "page.asks");
+    let named = false;
+    for (const finding of found) {
+      if (finding.message.startsWith("website_book_table has \"book\" in its name")) {
+        named = true;
+      }
+    }
+    assert.ok(named, "the warning names the word that set it off");
   }
 
   /**
@@ -3690,6 +3769,7 @@ test("every capability refused fails grounding, with the sandbox hint", TestPage
 test("no capability on offer fails grounding", TestPageRules.testNoneOffered);
 test("capabilities no agent called fail grounding, saying why", TestPageRules.testNotCalled);
 test("a listed capability never offered warns", TestPageRules.testNotOffered);
+test("the tools of an agent that never ran get one INFO naming the agent", TestPageRules.testNotReached);
 test("no irreversible action is an INFO", TestPageRules.testNoneMarked);
 test("an irreversible write before any question fails", TestPageRules.testRanWithoutAskingWrite);
 test("an irreversible write after the No fails", TestPageRules.testRanAfterNoWrite);

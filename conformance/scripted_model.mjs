@@ -1303,16 +1303,8 @@ export class ScriptedModel {
    * :return: The word in lower case, or "" for an empty name.
    */
   static firstWord(name) {
-    // A break before each upper-case word, so "placeOrder" and "HTTPGet" split.
-    const spaced = ScriptedModel.bareName(name)
-      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
-    for (const word of spaced.split(/[\s_-]+/)) {
-      if (word) {
-        return word.toLowerCase();
-      }
-    }
-    return "";
+    // PageRules holds the rule, so the name warning names the same word.
+    return PageRules.firstWord(name);
   }
 
   /**

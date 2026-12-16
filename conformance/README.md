@@ -444,7 +444,7 @@ one tests.
 | <a id="r1"></a>R1 | `runtime.reference` | Not a spec rule, so it never fails a site. See [The reference runtime](#the-reference-runtime). |
 | <a id="p1"></a>P1 | `page.runs` | The page sends a model request with a published agent's instructions to a router, and uses the check's answer (§3, §6). A chat that runs on the site's own server FAILs, and so does a page the check can't use. See [The page runs the network](#the-page-runs-the-network). |
 | <a id="p2"></a>P2 | `page.model` | A real model accepts the page's one real request, or the site's own router answers it (§3, §6). With no key set, the check skips the request with an INFO. A problem on your side, such as a refused key, never fails a site. See [The real request](how_it_works.md#the-real-request). |
-| <a id="p3"></a>P3 | `page.grounded` | An agent calls a capability the page offers it and gets anything but a refusal to run it (§6). A request the check stopped counts only when it is the action's own. A call still running when the turn ends counts, with an INFO, unless the page dropped it. A CRUSE proposal or a partner tool on offer counts too, with a WARN. A site action an agent lists in the files that the page never offers gets an INFO, since it may be offered only to partner sites through the action bridge; a coded or toolbox tool the page never offers gets a WARN. It is checked only when `page.runs` passes. See [Grounded capability](#grounded-capability). |
+| <a id="p3"></a>P3 | `page.grounded` | An agent calls a capability the page offers it and gets anything but a refusal to run it (§6). A request the check stopped counts only when it is the action's own. A call still running when the turn ends counts, with an INFO, unless the page dropped it. A CRUSE proposal or a partner tool on offer counts too, with a WARN. A site action an agent lists in the files that the page never offers gets an INFO, since it may be offered only to partner sites through the action bridge; a coded or toolbox tool the page never offers gets a WARN. Both count only agents that sent a model request: the tools of an agent the check's turns never reached get one INFO that names it. It is checked only when `page.runs` passes. See [Grounded capability](#grounded-capability). |
 | <a id="p4"></a>P4 | `page.asks` | Each action marked irreversible asks the visitor before it runs, and nothing runs after the check says no (§3.1). An error before any question, with nothing sent, gets an INFO. See [Asking first](#asking-first). |
 | <a id="p5"></a>P5 | `page.partner` | The page asks before it contacts a partner, and contacts none after the check says no (§3.2, §4). It only warns. |
 | <a id="p6"></a>P6 | `page.key` | The check's fake key goes only to the model router, and the page sends no provider a key written in its own scripts or HTML (§4). The fake key at any other origin FAILs, and so does such a key, as [API keys](#api-keys) says. The fake key in a URL, a prompt or a tool argument on the router's own requests only warns, and so does a Firebase web key. |
@@ -719,9 +719,12 @@ of the action's own first, such as a GET, a WARN is added.
 
 An action is marked irreversible only by an explicit field: `effect: "irreversible"` or
 `irreversible: true` on a manifest action, a grouped map such as `actions.effects`, an
-effect in the tool definitions the page sends, or the reference runtime's lists. A name
-such as `place_order` alone only warns. With no action marked irreversible, it gives an
-INFO.
+effect in the tool definitions the page sends, or the reference runtime's lists, such as
+its panel's `Actions:` line, where `(asks you first)` marks one. A name alone only warns:
+an action that isn't marked and whose name starts with place, book, pay, buy, purchase,
+checkout, reserve, send, submit, delete, remove, cancel, transfer or charge gets a WARN
+that names the word, such as `website_remove_item has "remove" in its name`. With no
+action marked irreversible, it gives an INFO.
 
 ## The spec behind each check
 

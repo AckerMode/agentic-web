@@ -69,11 +69,15 @@ export class PageCheckDriver {
   }
 
   /**
-   * Read the reference panel (none here).
+   * Read the reference runtime's action list: the scenario's panel, else none.
    *
-   * :return: Empty lists.
+   * :return: { asksFirst, listed }.
    */
   async readPanelLabels() {
+    this.world.note("driver.readPanelLabels");
+    if (this.world.scenario.panel !== null) {
+      return this.world.scenario.panel;
+    }
     return {
       asksFirst: [],
       listed: [],

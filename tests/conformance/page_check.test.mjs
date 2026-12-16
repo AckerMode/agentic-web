@@ -322,6 +322,26 @@ class TestPageCheck {
   }
 
   /**
+   * The reference runtime's action list is read even when the check drives the page with
+   * its generic search, so its "(asks you first)" marks still reach the evidence.
+   */
+  static async testPanelReadWithGenericSearch() {
+    const { world, result } = await TestPageCheck.run({
+      panel: {
+        asksFirst: ["place order"],
+        listed: ["get menu", "place order"],
+      },
+    }, null, null);
+    const visit = result.evidence.tries[0].visits[0];
+    assert.equal(visit.layout, "generic");
+    assert.deepEqual(visit.panelLabels, {
+      asksFirst: ["place order"],
+      listed: ["get menu", "place order"],
+    });
+    assert.ok(world.events.includes("driver.readPanelLabels"), world.events.join("\n"));
+  }
+
+  /**
    * The real visit runs only after page.runs passes or can't be played: never after a
    * fail, and after a page whose format the check can't read.
    */
@@ -1963,6 +1983,7 @@ test("tries 1 and 2 that disagree run try 3", TestPageCheck.testDisagreementRuns
 test("a failing try 1 runs try 2, and a failing page.runs gets no real visit", TestPageCheck.testFailRunsTryTwo);
 test("try 1 types each provider's fake key in order until one runs", TestPageCheck.testFakeKeyOrder);
 test("a later try uses the named provider, or else the first of the order", TestPageCheck.testLaterTryUsesFirst);
+test("the reference runtime's action list is read with the generic search too", TestPageCheck.testPanelReadWithGenericSearch);
 test("the real visit runs only after page.runs passes or can't be played", TestPageCheck.testRealOnlyWhenPlayable);
 test("--scripted-only makes no real visit", TestPageCheck.testScriptedOnly);
 test("the load turn begins before the page opens", TestPageCheck.testLoadTurnFirst);

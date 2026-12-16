@@ -58,6 +58,7 @@ export class PageCheckWorld {
     openQuestions: 0,
     loadDelayMs: 0,
     unsendable: 0,
+    panel: null,
   };
 
   /**
@@ -74,8 +75,10 @@ export class PageCheckWorld {
    *   visits crash), pages (startMode by page URL), gateProblems (what the first gate's
    *   takeErrors() gives), keySearchMs (the search time typeKey() reports), keySaveMs (how
    *   long its save takes), truncated (findStart's scan was cut short), openQuestions (the
-   *   driver's count, always), loadDelayMs (how long each load takes) and unsendable (how
-   *   many sends can't type the message or press the start button).
+   *   driver's count, always), loadDelayMs (how long each load takes), unsendable (how
+   *   many sends can't type the message or press the start button) and panel (the
+   *   reference runtime's action list the page shows, { asksFirst, listed }, or null for
+   *   none).
    */
   constructor(scenario) {
     this.scenario = Object.assign({}, PageCheckWorld.DEFAULTS, scenario || {});

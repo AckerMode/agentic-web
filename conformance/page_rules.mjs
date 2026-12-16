@@ -209,6 +209,7 @@ export class PageRules {
     noneOffered: "No agent's model request offered a grounded capability ({what}). Agents must be able to call one (§6). If page code calls your actions itself, offer them to the agents as tools.",
     notOffered: "{agent} lists {ref} in the files, but the page never offered it.",
     notOfferedAction: "{agent} lists the site action {ref} in the files, but the page never offered it. That is expected when the action is offered only to partner sites through the action bridge; otherwise, check that the page registers it.",
+    notReached: "The check's turns never reached {agents}, so it can't say whether the page offers {owner} tools: {refs}. This doesn't change the result.",
     filesGrounding: "The check can't play this page, so grounding rests on the files: {files}.",
     asked: "{action} is marked irreversible ({source}). {question} opened first. The check said no, and nothing was sent.",
     noValues: "The question for {action} showed none of the values the check sent ({values}). Show the destination and arguments before an irreversible action (§3.1).",
@@ -220,7 +221,7 @@ export class PageRules {
     writeWhileAsking: "{action} is marked irreversible and asked first, but it sent {request} while the question was still open. The check stopped it. Send nothing until the visitor agrees.",
     untried: "{action} is marked irreversible, but the check never got to call it: {reason}. So it wasn't checked.",
     unmarkedWrite: "{action} isn't marked irreversible, but it sent {request} during the check's call, before the visitor agreed. The check stopped it. If it can't be undone, mark it irreversible and ask first.",
-    nameOnly: "{action} isn't marked irreversible, but its name sounds like it can't be undone. Mark it irreversible if it can't be.",
+    nameOnly: "{action} has \"{word}\" in its name, which often means an action can't be undone, but it isn't marked irreversible. If it can't be undone, mark it irreversible, such as with effect: \"irreversible\" in its action definition. If it can be undone, you can ignore this.",
     otherWrite: "During {action}, the page also sent {request} to {origin}, which the check stopped. It doesn't count as the action's, since neither the site's own code nor the site's address sent it.",
     noneMarked: "No action an agent can call is marked irreversible, so none needed a question.",
     asksNotChecked: "The check can't play this page, so it couldn't call its actions.",
@@ -1968,9 +1969,10 @@ export class PageRules {
   }
 
   /**
-   * Give a note for each capability an agent lists in the files that no model request of
-   * the try offered: an INFO for a site action, which may be for partner sites only, and a
-   * WARN for a coded or toolbox tool.
+   * Give a note for each capability that an agent which ran lists in the files but no
+   * model request of the try offered: an INFO for a site action, which may be for partner
+   * sites only, and a WARN for a coded or toolbox tool. The capabilities of agents that
+   * never ran get one INFO instead, since the check never saw what the page offers them.
    *
    * :param visits: The try's scripted visits.
    * :param ctx: The context.
@@ -1978,8 +1980,12 @@ export class PageRules {
    */
   static notOfferedFindings(visits, ctx) {
     const offered = new Set();
+    const ran = new Set();
     for (const visit of visits) {
       for (const model of PageRules.listOf(visit.modelRequests)) {
+        if (model.agent !== null && model.agent !== undefined && model.agent.name) {
+          ran.add(model.agent.name);
+        }
         for (const tool of PageRules.listOf(model.offered)) {
           offered.add(tool.name);
         }
@@ -1987,6 +1993,8 @@ export class PageRules {
     }
     const findings = [];
     const seen = new Set();
+    const unseenAgents = [];
+    const unseenRefs = [];
     for (const network of PageRules.listOf(ctx.facts.networks)) {
       for (const agent of PageRules.listOf(network.agents)) {
         for (const ref of PageRules.listOf(agent.tools)) {
@@ -1998,6 +2006,15 @@ export class PageRules {
             continue;
           }
           seen.add(key);
+          // An agent the check's turns never reached sent no model request, so nothing
+          // shows whether the page offers it this tool.
+          if (!ran.has(agent.name)) {
+            if (!unseenAgents.includes(agent.name)) {
+              unseenAgents.push(agent.name);
+            }
+            unseenRefs.push(ref.ref);
+            continue;
+          }
           // A site action may be offered only to partner sites, through the action bridge,
           // which the files don't say, so for one it is only an INFO.
           const action = ref.kind === "action";
@@ -2007,6 +2024,13 @@ export class PageRules {
           }));
         }
       }
+    }
+    if (unseenAgents.length) {
+      findings.push(PageRules.finding("info", "notReached", {
+        agents: PageRules.join(unseenAgents),
+        owner: unseenAgents.length === 1 ? "its" : "their",
+        refs: PageRules.join(unseenRefs),
+      }));
     }
     return findings;
   }
@@ -2071,6 +2095,7 @@ export class PageRules {
     for (const name of PageRules.nameWarnings(visit, names)) {
       findings.push(PageRules.finding("warn", "nameOnly", {
         action: name,
+        word: PageRules.firstWord(name),
       }));
     }
     return {
@@ -2411,6 +2436,30 @@ export class PageRules {
       }
     }
     return key;
+  }
+
+  /**
+   * Give the first word of a tool's name, after a known prefix, in lower case.
+   *
+   * :param name: The tool name, such as "website_remove_trip" or "placeOrder".
+   * :return: The word, such as "remove" or "place", or "" for an empty name.
+   */
+  static firstWord(name) {
+    let text = typeof name === "string" ? name : String(name === null || name === undefined ? "" : name);
+    for (const prefix of PageRules.TOOL_PREFIXES) {
+      if (text.startsWith(prefix) && text.length > prefix.length) {
+        text = text.slice(prefix.length);
+        break;
+      }
+    }
+    // A break before each upper-case word, so "placeOrder" and "HTTPGet" split.
+    const spaced = text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+    for (const word of spaced.split(/[\s_-]+/)) {
+      if (word) {
+        return word.toLowerCase();
+      }
+    }
+    return "";
   }
 
   /**

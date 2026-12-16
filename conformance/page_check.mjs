@@ -1149,16 +1149,15 @@ export class PageCheck {
   }
 
   /**
-   * Read the reference panel's action list into the script, the evidence and the
-   * question policy's names. Other layouts have none.
+   * Read the reference runtime's action list into the script, the evidence and the
+   * question policy's names. It is read whatever layout the check drives, since a page
+   * built on the reference runtime can still show the list when the check falls back to
+   * its generic search; a page without the list gives empty lists.
    *
    * :param browser: The visit's Chrome.
    * :param visit: The visit state.
    */
   async readPanel(browser, visit) {
-    if (visit.layout !== "reference") {
-      return;
-    }
     const panel = await browser.driver.readPanelLabels();
     visit.model.addPageLabels(panel);
     this.evidence.setPanelLabels(panel);

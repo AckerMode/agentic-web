@@ -395,7 +395,7 @@ page and in the model requests, so they decide results:
 | `unknown tool` | `runner.js` | The runtime refused a tool it doesn't know. |
 | `Refusing to run untrusted tool code` | `sandbox-worker.js` | The coded-tool sandbox refused to start. |
 | `(asks you first)`, in the panel's `Actions: ` list | `index.js` | The panel marks that action irreversible. |
-| The classes `ns-action-status` and `ns-action-list` | `index.js` | Where the panel's `Actions: ` list is, so where the check reads `(asks you first)`. |
+| The classes `ns-action-status` and `ns-action-list` | `index.js` | Where the panel's `Actions: ` list is, so where the check reads `(asks you first)`. It reads the list whichever way it drives the page, so a page built on the reference runtime keeps its marks when the check falls back to its generic search. |
 | The classes `ns-action-window` and `ns-linker` | `ui.js` | A question inside them is the runtime asking to open a partner's window or to link a partner, which the check answers with Cancel. |
 | `Hand off to the` | `runner.js` | A partner or link tool, not a capability. |
 | `render_cruse` | `runner.js` | The CRUSE tool, not a capability. |
